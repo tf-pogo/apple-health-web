@@ -1,0 +1,13 @@
+{
+  "name": "apple-health-web",
+  "private": true,
+  "type": "module",
+  "description": "Apple Health 导出包的本地可视化：零依赖、零后端、零构建",
+  "scripts": {
+    "serve": "node tools/serve.mjs",
+    "dev": "node tools/dev.mjs",
+    "parse": "node tools/parse-local.mjs",
+    "test": "node --test tests/"
+  },
+  "license": "MIT"
+}

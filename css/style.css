@@ -947,3 +947,16 @@ footer {
   font-size: 12.5px;
   border-top: 1px solid var(--line);
 }
+
+/* 无 JS 提示 */
+.noscript {
+  max-width: 720px; margin: 24px auto; padding: 16px 20px;
+  border: 1px solid var(--line); border-radius: var(--r-md, 16px);
+  background: var(--card); color: var(--text);
+}
+
+/* 分区空态：说清「这段没记」，而不是满屏 0 */
+.empty-card { padding: 40px 28px; text-align: center; }
+.ec-title { font-size: 18px; font-weight: 700; margin-bottom: 10px; }
+.ec-msg { margin: 0 0 6px; color: var(--text); }
+.ec-hint { margin: 0 0 18px; color: var(--muted); font-size: 13px; }

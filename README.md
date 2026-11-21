@@ -74,6 +74,8 @@ js/report.js          渲染层：八个视图
 js/range.js           时间范围切片：预设、日期、按日求和
 js/theme.js           深浅色切换与圆形扩散动画
 preview.html          开发用预览页（读 out/report.json）
+tests/                黄金测试（node --test，不依赖真实导出包）
+package.json          scripts：serve / dev / parse / test
 tools/serve.mjs       本地静态服务器
 tools/dev.mjs         静态服务 + SSE 热重载
 tools/parse-local.mjs 命令行版解析器
@@ -113,23 +115,23 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 
 ## 代码地图
 
-| 文件 | 行数 | 职责 | 你要改 X，就来这儿 |
-| --- | --- | --- | --- |
-| `index.html` | 97 | 落地页骨架：顶栏、拖放区、进度、报告容器、错误态 | 文案、导出教程、DOM 骨架 |
-| `preview.html` | 189 | 开发预览页：读 `out/report.json` + LIVE 状态条 + SSE 热重载 | 开发工具条、tab 记忆 |
-| `css/style.css` | 949 | 全部样式。`:root` 浅色 / `[data-theme=dark]` 深色，两套同名变量 | 颜色、圆角、窄屏重排 |
-| `js/app.js` | 116 | 文件接入、Worker 生命周期、进度条、错误态 | 文件选择、错误文案 |
-| `js/worker.js` | 59 | 解析线程入口 | 解析进度汇报节奏 |
-| `js/zip.js` | 115 | 零依赖 ZIP 读：EOCD 定位 + `DecompressionStream('deflate-raw')` | ZIP64、加密包 |
-| `js/parse.js` | 71 | 行切分、属性提取、设备名解析、日期与「夜」的归属 | 新属性、时区 |
-| `js/analyze.js` | 850 | 聚合器：46 种 Record 类型的收敛 + `finalize` 摊平 | 新增数据类型的统计 |
-| `js/range.js` | 256 | 时间切片：`PRESETS`、`spanOf`、`pick` | 范围规则、新的预设 |
-| `js/report.js` | 1644 | 渲染层：八个视图、人格卡、组件、格式化 | 页面内容与图表组合 |
-| `js/charts.js` | 400 | 14 个手写 SVG / HTML 图表函数 | 图形本身 |
-| `js/theme.js` | 134 | 深浅切换 + 从点击处展开的动画 | 动效、首屏主题 |
-| `tools/serve.mjs` | 39 | 纯静态服务器（8777） | — |
-| `tools/dev.mjs` | 71 | 静态 + `fs.watch` + SSE `/__reload` | 热重载范围 |
-| `tools/parse-local.mjs` | 42 | Node 版解析器，输出 `out/report.json` | 命令行核对数字 |
+| 文件 | 职责 | 你要改 X，就来这儿 |
+| --- | --- | --- |
+| `index.html` | 落地页骨架：顶栏、拖放区、进度、报告容器、错误态 | 文案、导出教程、DOM 骨架 |
+| `preview.html` | 开发预览页：读 `out/report.json` + LIVE 状态条 + SSE 热重载 | 开发工具条、tab 记忆 |
+| `css/style.css` | 全部样式。`:root` 浅色 / `[data-theme=dark]` 深色，两套同名变量 | 颜色、圆角、窄屏重排 |
+| `js/app.js` | 文件接入、Worker 生命周期、进度条、错误态 | 文件选择、错误文案 |
+| `js/worker.js` | 解析线程入口 | 解析进度汇报节奏 |
+| `js/zip.js` | 零依赖 ZIP 读：EOCD 定位 + `DecompressionStream('deflate-raw')` | ZIP64、加密包 |
+| `js/parse.js` | 行切分、属性提取、设备名解析、日期与「夜」的归属 | 新属性、时区 |
+| `js/analyze.js` | 聚合器：46 种 Record 类型的收敛 + `finalize` 摊平 | 新增数据类型的统计 |
+| `js/range.js` | 时间切片：`PRESETS`、`spanOf`、`pick` | 范围规则、新的预设 |
+| `js/report.js` | 渲染层：八个视图、人格卡、组件、格式化 | 页面内容与图表组合 |
+| `js/charts.js` | 14 个手写 SVG / HTML 图表函数 | 图形本身 |
+| `js/theme.js` | 深浅切换 + 从点击处展开的动画 | 动效、首屏主题 |
+| `tools/serve.mjs` | 纯静态服务器（8777） | — |
+| `tools/dev.mjs` | 静态 + `fs.watch` + SSE `/__reload` | 热重载范围 |
+| `tools/parse-local.mjs` | Node 版解析器，输出 `out/report.json` | 命令行核对数字 |
 
 ## 解析层
 
@@ -197,7 +199,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `me` | 个人资料：`{birth, sex, blood, skin, meds}` |
 | `counts` | 类型 → 条数。**全量**，不随范围变 |
 | `sources` / `devices` | `[[名字, 条数], …]` 降序。**全量** |
-| `hr` | `{n, avg, min, max, p50, p95, p99, hourN[24], hourAvg[24], hourMin[24], hourMax[24], hist[38], histMin:30, histBin:5, day}` |
+| `hr` | `{n, avg, min, max, p50, p95, p99, hourN[24], hourAvg[24], hist[38], histMin:30, histBin:5, day}` |
 | `rhr` | `{n, avg, last:[日期,值], day}` |
 | `hrv` | `{n, avg}`（`global` 平均，不分日） |
 | `spo2` | `{n, avg, min, max, low}`（`low` = 低于 95% 的次数） |
@@ -222,6 +224,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `symptoms` | `[[d, 'HH:MM', 类型], …]` |
 | `life` | `{water, caffeine, mindful, sex}`，`[[d, 'HH:MM', 值], …]` |
 | `sleepGoal` | `[[d, 值], …]` |
+| `unknownTypes` | `[[类型, 条数], …]` 降序：出现在导出包里但本次没有解析分支的类型。**全量**，建议为量大的补一条分支 |
 | `byDay` | 逐日索引，见下。**切范围只求和这一个** |
 
 ### `byDay[YYYY-MM-DD]` 每格
@@ -238,7 +241,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `steps` `dist` `energy` | 步数、公里、活动千卡 |
 | `energyH[24]` | 每小时活动能量 |
 | `light` `stand` `exer` | 日光、站立、锻炼，分钟 |
-| `spo2N` `spo2S` `spo2Min` `spo2Low` | 血氧 |
+| `spo2N` `spo2S` `spo2Min` `spo2Max` `spo2Low` | 血氧（`spo2Max` 是当日真实最大值） |
 | `respN` `respS` | 呼吸频率 |
 | `rhr` | 当日静息心率平均（0 表示那天没有） |
 | `hrv` | 当日 HRV 平均。**没有 hrvSum/hrvN**，`finalize` 里已经折算掉了 |
@@ -314,14 +317,16 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 
 | 视图 | 函数（行号） | 结构 |
 | --- | --- | --- |
-| 概览 | `viewOverview` :838 | 人格卡 → 六张大数卡 → summary-line → 换个说法（`funFacts`）→ 各分区速览（六张 `.fact.quick`，点击切 tab）→ 极值八卡 → 零散手记 → 你的一天（`dayStrip`）→ 作息在漂（`dualLine` + band） |
-| 耳朵 | `viewAudio` :1011 | 人格卡 → 4 数卡（时长 / 日均 / 均音量 / 超标次数）→ 每副耳机时长（`hbarsHTML`）→ 24 小时音量环（`clockRing`）→ 每日聆听时长（`bars`）→ 极值八卡 |
-| 心脏 | `viewHeart` :1079 | 人格卡 → 6 数卡（带 `sref` 与同比）→ 24 小时心率环 → 星期几 + 时段两组横条 → 直方图 → 每日平均折线 → 心率日历（`calendarYears`，`sqrt:false`）→ 极值八卡 |
-| 睡眠 | `viewSleep` :1183 | 人格卡 → 5 数卡 → 全量睡眠带状图（`sleepBands`）→ 最近 90 夜时长（`bars`）→ 结构甜甜圈（`donut`）→ 极值八卡 |
-| 活动 | `viewActivity` :1263 | 人格卡 → 6 数卡 → 按年日历（`calendarYears`）→ 三环达成（`hbarsHTML` + 4 张 stat）→ 都做了什么运动 → 运动的节奏（平均每次 / 最长一次 / 多久动一次 / 最多的月份 + 星期几 + 时段）→ 极值八卡 |
-| 能量 | `viewEnergy` :1419 | 人格卡 → 6 数卡 → 24 小时负荷环 → 每日负荷折线 → 静息 vs 活动（构成条 + 24 小时活动能量柱）→ 每月爬楼 → 站立小时 → 极值八卡 |
-| 移动 | `viewMobility` :1523 | 人格卡 → 6 数卡（带 `sref`）→ 步速 / 步长按日折线 → 双支撑与上楼按月折线 → 活动能力体检 → 极值八卡 |
-| 设备 | `viewDevices` :1615 | 人格卡 → 设备与来源贡献 → 个人资料表 |
+| 概览 | `viewOverview` | 人格卡 → 六张大数卡 → summary-line → 换个说法（`funFacts`）→ 各分区速览（六张 `.fact.quick`，点击切 tab）→ 极值八卡 → 零散手记 → 你的一天（`dayStrip`）→ 作息在漂（`dualLine` + band） |
+| 耳朵 | `viewAudio` | 人格卡 → 4 数卡（时长 / 日均 / 均音量 / 超标次数）→ 每副耳机时长（`hbarsHTML`）→ 24 小时音量环（`clockRing`）→ 每日聆听时长（`bars`）→ 极值八卡 |
+| 心脏 | `viewHeart` | 人格卡 → 6 数卡（带 `sref` 与同比）→ 24 小时心率环 → 星期几 + 时段两组横条 → 直方图 → 每日平均折线 → 心率日历（`calendarYears`，`sqrt:false`）→ 极值八卡 |
+| 睡眠 | `viewSleep` | 人格卡 → 5 数卡 → 全量睡眠带状图（`sleepBands`）→ 最近 90 夜时长（`bars`）→ 结构甜甜圈（`donut`）→ 极值八卡 |
+| 活动 | `viewActivity` | 人格卡 → 6 数卡 → 按年日历（`calendarYears`）→ 三环达成（`hbarsHTML` + 4 张 stat）→ 都做了什么运动 → 运动的节奏（平均每次 / 最长一次 / 多久动一次 / 最多的月份 + 星期几 + 时段）→ 极值八卡 |
+| 能量 | `viewEnergy` | 人格卡 → 6 数卡 → 24 小时负荷环 → 每日负荷折线 → 静息 vs 活动（构成条 + 24 小时活动能量柱）→ 每月爬楼 → 站立小时 → 极值八卡 |
+| 移动 | `viewMobility` | 人格卡 → 6 数卡（带 `sref`）→ 步速 / 步长按日折线 → 双支撑与上楼按月折线 → 活动能力体检 → 极值八卡 |
+| 设备 | `viewDevices` | 人格卡 → 设备与来源贡献 → 个人资料表 |
+
+分区没有数据时不再渲染满屏的 0，而是一张 `.empty-card`：「这里现在是空的」，说明是这段范围没记，并给一个「看全部」按钮跳回全量。
 
 ### 人格卡
 
@@ -329,14 +334,14 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 
 | 函数 | 所在分区 | kicker 文案 |
 | --- | --- | --- |
-| `persona` :421 | 概览（跨分区综合） | 这 N 天里，你是 |
-| `pHeart` :501 | 心脏 | 这 N 天里，你的心脏 |
-| `pSleep` :531 | 睡眠 | 这 N 天里，你的睡眠是 |
-| `pActivity` :578 | 活动 | 这 N 天里，你的活动是 |
-| `pAudio` :623 | 耳朵 | 这 N 天里，你的耳朵是 |
-| `pEnergy` :659 | 能量 | 这 N 天里，你的能量是 |
-| `pMobility` :691 | 移动 | 这 N 天里，你的步态是 |
-| `pDevices` :731 | 设备 | 这 N 天里，你的记录是 |
+| `persona` | 概览（跨分区综合） | 这 N 天里，你是 |
+| `pHeart` | 心脏 | 这 N 天里，你的心脏 |
+| `pSleep` | 睡眠 | 这 N 天里，你的睡眠是 |
+| `pActivity` | 活动 | 这 N 天里，你的活动是 |
+| `pAudio` | 耳朵 | 这 N 天里，你的耳朵是 |
+| `pEnergy` | 能量 | 这 N 天里，你的能量是 |
+| `pMobility` | 移动 | 这 N 天里，你的步态是 |
+| `pDevices` | 设备 | 这 N 天里，你的记录是 |
 
 四条硬规矩：
 
@@ -407,6 +412,9 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 # 0) 起服务（改代码自动热重载）
 node tools/dev.mjs 8777            # http://127.0.0.1:8777/preview.html
 
+# 0.5) 纯函数回归：不读真实数据，守住「byDay 求和 = 顶层」与 pick 一致性
+npm test
+
 # 1) 数据层：重扫一遍真实包，看有没有算法崩
 node tools/parse-local.mjs /path/to/导出.zip out/report.json
 #    期望：扫描 2,229,168 行、680,992 条、约 2.0 秒、472 天（byDay 739 天含新增类型）
@@ -434,7 +442,7 @@ URL 参数速查：`?preset=7d|1m|1y|all`（**不是 1w**）、`?from=YYYY-MM-DD
 7. **日期框字号不得小于 16px**，否则 iOS 聚焦时会把整页放大。
 8. **`hm()` 只收小时**、`hpDur` 只收分钟、双支撑与不对称是 0–1 的比例。这三个单位错误各踩过一次。
 9. **别手写「较上一段」的比较**。用 `prevPick()` + `delta()`，它会处理越界与基数为 0。
-10. **改完必做三件事**：`git commit`、`git push`（走本机 7897 代理，已在 `.git/config`）、《同步这份 README》。
+10. **改完必做四件事**：`npm test` 全绿、`git commit`、`git push`（走本机 7897 代理，已在 `.git/config`）、《同步这份 README》。
 
 ## 概览里的人格是怎么来的
 
@@ -614,6 +622,10 @@ URL 参数速查：`?preset=7d|1m|1y|all`（**不是 1w**）、`?from=YYYY-MM-DD
 
 切主题那圈扩散有两条路（见上面「深浅色」）：Chrome/Edge 走 View Transitions，Safari 和其余浏览器走自绘的覆盖层扩散，所以 iPhone 上一样是从按键位置展开、由内向外。
 
+## 安全边界
+
+`index.html` 与 `preview.html` 各带一条 CSP：`default-src 'self'; connect-src 'self'; img-src 'self' data:`。外发请求会被浏览器直接拦掉，红线 1 从纪律变成了强制。内联样式与脚本放开了 `'unsafe-inline'`（首屏主题预置和预览页的 devbar 需要），外部资源仍然一律不放。
+
 ## 实时预览（开发自用）
 
 改一行代码就想看到效果，不用重新打包、不用手动刷新：
@@ -724,6 +736,19 @@ node tools/dev.mjs            # http://127.0.0.1:8777/preview.html
 | ⬜ | 听力图 | `<Audiogram>` 1 份，8 个频段 |
 | ⬜ | 心电图墙 | 20 份 CSV |
 | ⬜ | 轨迹地图 | 23 条 GPX |
+
+### 阶段 5.1 · 数据可信度与护栏 ✅
+
+| | 事项 | 说明 |
+| --- | --- | --- |
+| ✅ | 删掉伪造字段 | `hr.hourMin/hourMax` 原本是「平均值 ±20 bpm」，UI 没用就直接删了，免得被当成真数据 |
+| ✅ | 血氧最大值 | `byDay` 增 `spo2Max`，`spo2.max` 从此是这段范围里真实出现过的最高值 |
+| ✅ | 补 `days` | 文档写了、实现漏了；`pick(全量).days === finalize.days` 有测试守着 |
+| ✅ | 分区空态 | 八个页签共用一张 `.empty-card`，不再用 0 冒充「没有记录」 |
+| ✅ | 未识别类型 | `unknownTypes` 进 result，设备页列出；数据缺失从此可发现 |
+| ✅ | 黄金测试 | `npm test` 8 条：byDay 求和、pick 全量一致、预设锚点、时区与睡眠归属 |
+| ✅ | 首屏与分享 | 主题在首次绘制前落盘；CSP；noscript；favicon 与 og 卡片；错误页补三条常见原因 |
+| ✅ | 细节修正 | `?noes` 改用 `URLSearchParams.has`；`package.json` 提供四个 script |
 
 ### 阶段 5 · 工程（等确认）
 

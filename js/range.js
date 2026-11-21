@@ -100,7 +100,7 @@ export function pick(r, from, to) {
     if (o.spo2N) {
       spo2N += o.spo2N; spo2Sum += o.spo2S;
       if (o.spo2Min < spo2Min) spo2Min = o.spo2Min;
-      if (o.spo2Min > spo2Max) spo2Max = o.spo2Min;
+      if (o.spo2Max > spo2Max) spo2Max = o.spo2Max;
       spo2Low += o.spo2Low;
     }
     if (o.respN) { respN += o.respN; respSum += o.respS; }
@@ -183,6 +183,7 @@ export function pick(r, from, to) {
     me: r.me,
     // 计数类是按全量统计的，换范围也不改；页面会标出来
     counts: r.counts,
+    unknownTypes: r.unknownTypes || [],
     sources: r.sources,
     devices: r.devices,
     hr: {
@@ -193,8 +194,6 @@ export function pick(r, from, to) {
       p50: pct.p50, p95: pct.p95, p99: pct.p99,
       hourN: hrHourN,
       hourAvg,
-      hourMin: hourAvg.map(v => (v ? Math.max(40, v - 20) : 0)),
-      hourMax: hourAvg.map(v => (v ? v + 20 : 0)),
       hist,
       histMin: r.hr.histMin,
       histBin: r.hr.histBin,

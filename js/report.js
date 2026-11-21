@@ -1,3 +1,4 @@
+// AI生成
 import * as C from './charts.js';
 import { pick, spanOf, PRESETS } from './range.js';
 
@@ -339,10 +340,36 @@ export function renderReport(r, ui) {
   renderTab(CUR, ui);
 }
 
+/** 这一页的核心指标全空时，说清楚「是这段没记」而不是「这些数都是 0」 */
+function emptyOf(k) {
+  if (!R.days) return '这段范围里没有任何记录。';
+  if (k === 'audio' && !R.hp.n && !R.env.n) return '这份导出里没有耳机或环境音量记录。';
+  if (k === 'heart' && !R.hr.n) return '这段范围里没有心率采样。';
+  if (k === 'sleep' && !R.sleep.nights.length) return '这段范围里没有可用的睡眠分期。';
+  if (k === 'activity' && !R.steps.day.length && !R.workouts.length) return '这段范围里没有步数或运动记录。';
+  if (k === 'energy' && !R.energy.day.length && !R.effort.n) return '这段范围里没有活动能量或身体负荷记录。';
+  if (k === 'mobility' && !R.gait.speed.length && !R.gait.stepLen.length && !R.gait.sixmw.length) return '这段范围里没有步态记录。';
+  return '';
+}
+
+function emptyCard(k, msg) {
+  return '<div class="card empty-card"><div class="ec-title">这里现在是空的</div>' +
+    '<p class="ec-msg">' + esc(msg) + '</p>' +
+    '<p class="ec-hint">换一个时间范围，或者点「全部」看看整份导出里有没有这类数据。</p>' +
+    '<button class="ghost" id="ec-all" type="button">看全部</button></div>';
+}
+
 export function renderTab(k, ui) {
   const v = ui.view;
   v.innerHTML = '';
   if (!R) return;
+  const why = emptyOf(k);
+  if (why) {
+    v.innerHTML = emptyCard(k, why);
+    const b = v.querySelector('#ec-all');
+    if (b) b.addEventListener('click', () => applyRange(SRC.firstDate, SRC.lastDate));
+    return;
+  }
   if (k === 'overview') viewOverview(R, v);
   else if (k === 'audio') viewAudio(R, v);
   else if (k === 'heart') viewHeart(R, v);
@@ -1071,7 +1098,12 @@ function viewAudio(r, host) {
     },
   }));
   const recent = hp.day.slice(-120);
-  mount('#c-day', C.bars(recent.map(d => d[1]), { w: CW, h: CH(170), color: 'var(--amber)', labels: false }));
+  mount('#c-day', C.bars(recent.map(d => d[1]), {
+    w: CW, h: CH(170), color: 'var(--amber)', labels: true,
+    yAxis: true,
+    yFmt: v => (v >= 10 ? String(Math.round(v)) : v.toFixed(v % 1 ? 1 : 0)) + ' h',
+    labelFmt: i => recent[i][0].slice(5),
+  }));
 }
 
 /* ---------------- 心脏 ---------------- */
@@ -1622,6 +1654,12 @@ function viewDevices(r, host) {
     stat(dec(r.meta.ms / 1000, 1) + ' 秒', '解析耗时', num(r.meta.lines) + ' 行') +
     '</div>';
 
+  const unknown = r.unknownTypes || [];
+  if (unknown.length) {
+    h += card('未识别的数据类型', unknown.length + ' 种',
+      table([['类型', '条数'], ...unknown.map(([t, n]) => [esc(t), num(n)])]),
+      '这些记录出现在导出包里，但本次统计没有覆盖；数量大的话值得补一条解析分支。');
+  }
   h += card('数据来源', '', '<div id="c-src" class="chart"></div>',
     '同一个设备可能既有 Watch 的采集，也有第三方 App 的写入，所以这里按写入方统计。');
   h += card('设备', '', '<div id="c-dev2" class="chart"></div>', '');

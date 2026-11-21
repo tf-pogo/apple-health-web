@@ -59,6 +59,7 @@ export function createAggregator() {
     locale: '', exportDate: '', firstDate: '', lastDate: '',
     me: { birth: '', sex: '', blood: '', skin: '', meds: '' },
     counts: Object.create(null),
+    unknown: Object.create(null),
     sources: Object.create(null),
     devices: Object.create(null),
     hr: {
@@ -133,7 +134,7 @@ function drec(a, day) {
       hpH: new Array(48).fill(0),
       steps: 0, dist: 0, energy: 0, light: 0, stand: 0, exer: 0,
       energyH: new Array(24).fill(0),
-      spo2N: 0, spo2S: 0, spo2Min: 100, spo2Low: 0,
+      spo2N: 0, spo2S: 0, spo2Min: 100, spo2Max: 0, spo2Low: 0,
       respN: 0, respS: 0,
       rhrSum: 0, rhrN: 0, hrvSum: 0, hrvN: 0,
       effort: 0, effortN: 0, effortMax: 0, effH: new Array(48).fill(0),
@@ -238,6 +239,7 @@ export function feedLine(a, line) {
         const kd = drec(a, attr(tag, 'startDate').slice(0, 10));
         kd.spo2N++; kd.spo2S += v;
         if (v <= kd.spo2Min) kd.spo2Min = v;
+        if (v > kd.spo2Max) kd.spo2Max = v;
         if (v < 95) kd.spo2Low++;
         break;
       }
@@ -523,6 +525,8 @@ export function feedLine(a, line) {
         break;
       }
       default:
+        // 未识别的 Record 类型记一笔，别让数据悄悄消失
+        bump(a.unknown, type);
         break;
     }
     return;
@@ -699,7 +703,8 @@ export function finalize(a) {
       exer: Math.round(o.exer),
       spo2N: o.spo2N,
       spo2S: Math.round(o.spo2S),
-      spo2Min: o.spo2N ? o.spo2Min : 0,
+      spo2Min: o.spo2N ? +o.spo2Min.toFixed(1) : 0,
+      spo2Max: o.spo2N ? +o.spo2Max.toFixed(1) : 0,
       spo2Low: o.spo2Low,
       respN: o.respN,
       respS: +o.respS.toFixed(1),
@@ -757,6 +762,7 @@ export function finalize(a) {
     exportDate: a.exportDate,
     firstDate: a.firstDate.slice(0, 10),
     lastDate: a.lastDate.slice(0, 10),
+    days: Object.keys(byDay).length,
     me: a.me,
     counts: a.counts,
     sources,
@@ -845,6 +851,7 @@ export function finalize(a) {
     symptoms: a.symptoms.sort((x, y) => (x[0] < y[0] ? -1 : 1)),
     life: a.life,
     sleepGoal: a.sleepGoal.sort((x, y) => (x[0] < y[0] ? -1 : 1)),
+    unknownTypes: Object.entries(a.unknown).sort((x, y) => y[1] - x[1]),
     byDay,
   };
 }

@@ -1,3 +1,4 @@
+// AI生成
 /** 手写 SVG 图表，零依赖 */
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -62,27 +63,49 @@ export function clockRing(values, opts) {
   return s;
 }
 
-/** 竖直柱状图 */
+/** 把步长归到 1 / 2 / 2.5 / 5 / 10 × 10^k，让刻度落在人眼整齐的数上 */
+function niceStep(v) {
+  if (!(v > 0)) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(v)));
+  const f = v / e;
+  const step = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return step * e;
+}
+
+/** 竖直柱状图。yAxis:true 时左侧留出纵轴与 4 条网格线，yFmt 决定刻度文案 */
 export function bars(values, opts) {
-  const o = Object.assign({ w: 900, h: 180, color: 'var(--amber)', pad: 28, labels: true }, opts || {});
+  const o = Object.assign({ w: 900, h: 180, color: 'var(--amber)', pad: 28, labels: true, yAxis: false, yFmt: null }, opts || {});
   const s = svg(o.w, o.h);
-  const n = values.length;
-  const bw = (o.w - o.pad * 2) / n;
-  const max = Math.max.apply(null, values) || 1;
+  const n = values.length || 1;
+  const padL = o.yAxis ? o.pad + 30 : o.pad;
+  const padR = o.pad;
+  const bw = (o.w - padL - padR) / n;
+  const H = o.h - o.pad * 2;
+  const max = Math.max.apply(null, values.filter(v => isFinite(v)).concat([0])) || 1;
+  const top = o.yAxis ? niceStep(max / 4) * 4 : max;
+  const Y = v => o.h - o.pad - (v / top) * H;
+  if (o.yAxis) {
+    const fmt = o.yFmt || (v => String(Math.round(v * 10) / 10));
+    for (let g = 0; g <= 4; g++) {
+      const v = top * g / 4;
+      el('line', { x1: padL, y1: Y(v), x2: o.w - padR, y2: Y(v), stroke: 'var(--axis)' }, s);
+      el('text', { x: padL - 6, y: Y(v) + 4, 'text-anchor': 'end', fill: 'var(--axis-text)', 'font-size': 10 }, s, fmt(v));
+    }
+  }
   values.forEach((v, i) => {
-    const bh = (v / max) * (o.h - o.pad * 2);
+    const bh = (v / top) * H;
     el('rect', {
-      x: o.pad + i * bw + bw * 0.12, y: o.h - o.pad - bh,
+      x: padL + i * bw + bw * 0.12, y: o.h - o.pad - bh,
       width: Math.max(1, bw * 0.76), height: Math.max(0, bh),
       fill: typeof o.color === 'function' ? o.color(v, max) : o.color,
       rx: 2, opacity: 0.9,
     }, s);
   });
-  el('line', { x1: o.pad, y1: o.h - o.pad, x2: o.w - o.pad, y2: o.h - o.pad, stroke: 'var(--axis)' }, s);
+  el('line', { x1: padL, y1: o.h - o.pad, x2: o.w - padR, y2: o.h - o.pad, stroke: 'var(--axis)' }, s);
   if (o.labels) {
     const lf = o.labelFmt || (i => String(i));
     [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor(n * 3 / 4), n - 1].forEach(i => {
-      el('text', { x: o.pad + i * bw + bw / 2, y: o.h - 8, 'text-anchor': 'middle', fill: 'var(--axis-text)', 'font-size': 11 }, s, lf(i));
+      el('text', { x: padL + i * bw + bw / 2, y: o.h - 8, 'text-anchor': 'middle', fill: 'var(--axis-text)', 'font-size': 11 }, s, lf(i));
     });
   }
   return s;

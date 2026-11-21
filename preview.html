@@ -5,6 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>预览 · 健康档案</title>
 <meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; form-action 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'">
+<script>
+  try {
+    var t = new URLSearchParams(location.search).get("theme");
+    if (t !== "light" && t !== "dark") t = localStorage.getItem("apple-health-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch (e) {}
+</script>
 <link rel="stylesheet" href="css/style.css">
 <style>
   /* 只属于开发预览页的那一条 */
@@ -176,7 +184,7 @@ $('dbcopy').addEventListener('click', async () => {
 
 // 文件一变就重载；连不上说明 dev.mjs 没在跑，页面本身照常可看
 // ?noes=1 关掉长连接：headless 截图要求网络静默，SSE 会让它永远等下去
-if (location.search.indexOf('noes') < 0) try {
+if (!new URLSearchParams(location.search).has('noes')) try {
   const es = new EventSource('/__reload');
   es.onopen = () => $('dot').classList.remove('off');
   es.onerror = () => $('dot').classList.add('off');
