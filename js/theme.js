@@ -15,8 +15,12 @@ export function currentTheme() {
   return 'light';
 }
 
-export function applyTheme(t) {
+function setThemeDOM(t) {
   document.documentElement.dataset.theme = t;
+}
+
+export function applyTheme(t) {
+  setThemeDOM(t);
   try { localStorage.setItem(KEY, t); } catch {}
 }
 
@@ -102,7 +106,8 @@ function wipe(run, x, y, target) {
 /** 把按钮接上：图标随当前主题换，点击就地切换 */
 export function initTheme(btn) {
   if (!btn) return;
-  applyTheme(currentTheme());
+  // 初始化只落 DOM，不覆写 localStorage，避免分享链接里的 ?theme=dark 永久改写用户偏好
+  setThemeDOM(currentTheme());
   const paint = () => {
     const dark = document.documentElement.dataset.theme === 'dark';
     const label = dark ? '切到浅色' : '切到深色';

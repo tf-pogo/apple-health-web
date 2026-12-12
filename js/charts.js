@@ -1,4 +1,3 @@
-// AI生成
 /** 手写 SVG 图表，零依赖 */
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -42,11 +41,12 @@ export function clockRing(values, opts) {
     const p = (a, rr) => [c + Math.cos(a) * rr, c + Math.sin(a) * rr];
     const [x0, y0] = p(a0, r0), [x1, y1] = p(a0, r), [x2, y2] = p(a1, r), [x3, y3] = p(a1, r0);
     const fill = o.color ? o.color(v, lo, hi) : 'var(--green)';
+    const tip = o.tipFmt ? o.tipFmt(i, v) : (i + '时 · ' + v);
     el('path', {
       d: 'M' + x0 + ' ' + y0 + ' L' + x1 + ' ' + y1 +
          ' A' + r + ' ' + r + ' 0 0 1 ' + x2 + ' ' + y2 +
          ' L' + x3 + ' ' + y3 + ' A' + r0 + ' ' + r0 + ' 0 0 0 ' + x0 + ' ' + y0 + ' Z',
-      fill, opacity: 0.88,
+      fill, opacity: 0.88, 'data-tip': tip,
     }, s);
   }
   el('circle', { cx: c, cy: c, r: r0 - 1, fill: 'none', stroke: 'var(--axis)' }, s);
@@ -92,13 +92,19 @@ export function bars(values, opts) {
       el('text', { x: padL - 6, y: Y(v) + 4, 'text-anchor': 'end', fill: 'var(--axis-text)', 'font-size': 10 }, s, fmt(v));
     }
   }
+  const lf = o.labelFmt || (i => String(i));
   values.forEach((v, i) => {
     const bh = (v / top) * H;
+    const tip = o.tipFmt ? o.tipFmt(i, v) : (lf(i) + ' · ' + (Math.round(v * 10) / 10));
     el('rect', {
       x: padL + i * bw + bw * 0.12, y: o.h - o.pad - bh,
       width: Math.max(1, bw * 0.76), height: Math.max(0, bh),
       fill: typeof o.color === 'function' ? o.color(v, max) : o.color,
       rx: 2, opacity: 0.9,
+    }, s);
+    el('rect', {
+      x: padL + i * bw, y: o.pad, width: Math.max(1, bw), height: Math.max(1, H),
+      fill: 'transparent', 'data-tip': tip,
     }, s);
   });
   el('line', { x1: padL, y1: o.h - o.pad, x2: o.w - padR, y2: o.h - o.pad, stroke: 'var(--axis)' }, s);
@@ -143,6 +149,18 @@ export function line(points, opts) {
     el('path', { d: d + ' L' + X(points.length - 1) + ' ' + (o.h - o.pad) + ' L' + X(0) + ' ' + (o.h - o.pad) + ' Z', fill: o.color, opacity: 0.12 }, s);
   }
   el('path', { d, fill: 'none', stroke: o.color, 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
+  // 折线交互热区：点数多时均匀抽样（最多 160 列）保持轻量
+  const step = Math.max(1, Math.ceil(points.length / 160));
+  const colW = (o.w - o.pad * 2) / Math.max(1, Math.ceil(points.length / step));
+  for (let i = 0; i < points.length; i += step) {
+    const p = points[i];
+    const tip = o.tipFmt ? o.tipFmt(p[0], p[1]) : (p[0] + ' · ' + p[1]);
+    el('rect', {
+      x: Math.max(o.pad, X(i) - colW / 2), y: o.pad,
+      width: Math.max(4, colW), height: Math.max(1, o.h - o.pad * 2),
+      fill: 'transparent', 'data-tip': tip,
+    }, s);
+  }
   const first = points[0][0], last = points[points.length - 1][0];
   el('text', { x: o.pad, y: o.h - 8, fill: 'var(--axis-text)', 'font-size': 10 }, s, first);
   el('text', { x: o.w - o.pad, y: o.h - 8, 'text-anchor': 'end', fill: 'var(--axis-text)', 'font-size': 10 }, s, last);
@@ -211,10 +229,12 @@ export function donut(parts, opts) {
     const x1 = c + Math.cos(a1) * R, y1 = c + Math.sin(a1) * R;
     const x2 = c + Math.cos(a1) * r, y2 = c + Math.sin(a1) * r;
     const x3 = c + Math.cos(a0) * r, y3 = c + Math.sin(a0) * r;
+    const pct = (Math.max(0, p.value) / total * 100).toFixed(1);
+    const tip = o.tipFmt ? o.tipFmt(p, pct) : (p.name + ' · ' + p.value.toFixed(2) + ' h (' + pct + '%)');
     el('path', {
       d: 'M' + x0 + ' ' + y0 + ' A' + R + ' ' + R + ' 0 ' + large + ' 1 ' + x1 + ' ' + y1 +
          ' L' + x2 + ' ' + y2 + ' A' + r + ' ' + r + ' 0 ' + large + ' 0 ' + x3 + ' ' + y3 + ' Z',
-      fill: p.color, opacity: 0.9,
+      fill: p.color, opacity: 0.9, 'data-tip': tip,
     }, s);
     ang = a1;
   });
@@ -243,11 +263,13 @@ export function calendar(days, opts) {
     const key = d.toISOString().slice(0, 10);
     const v = map.get(key) || 0;
     const t = v ? norm(v) : 0;
+    const tip = o.tipFmt ? o.tipFmt(key, v) : (v ? key + ' · ' + v : key + ' · 无记录');
     el('rect', {
       x: col * (o.cell + o.gap), y: row * (o.cell + o.gap),
       width: o.cell, height: o.cell, rx: 2,
       fill: v ? o.color : 'var(--empty)',
       'fill-opacity': v ? (0.14 + 0.86 * t).toFixed(2) : 1,
+      'data-tip': tip,
     }, s);
     d.setUTCDate(d.getUTCDate() + 1);
     row++;
@@ -297,7 +319,8 @@ export function sleepBands(nights, opts) {
     const a = Y(shift(toH(n.bed)));
     const b = Y(shift(toH(n.wake)));
     const top = Math.min(a, b), hgt = Math.max(1.5, Math.abs(b - a));
-    el('rect', { x: x - bw / 2, y: top, width: bw, height: hgt, rx: bw / 2.6, fill: 'var(--blue)', opacity: 0.62 }, s);
+    const tip = n.d + ' · ' + n.bed + '–' + n.wake + ' · 睡 ' + n.asleep.toFixed(1) + ' 小时';
+    el('rect', { x: x - bw / 2, y: top, width: bw, height: hgt, rx: bw / 2.6, fill: 'var(--blue)', opacity: 0.62, 'data-tip': tip }, s);
   });
   [[0, '12:00'], [6, '18:00'], [12, '00:00'], [18, '06:00'], [24, '12:00']].forEach(t => {
     el('line', { x1: o.padL, y1: Y(t[0]), x2: o.w - 12, y2: Y(t[0]), stroke: 'var(--axis)' }, s);
@@ -314,9 +337,15 @@ export function histogram(hist, opts) {
   const bw = (o.w - 40) / hist.length;
   hist.forEach((v, i) => {
     const bh = (v / max) * (o.h - 50);
+    const a = o.min + i * o.bin, b = a + o.bin;
+    const tip = o.tipFmt ? o.tipFmt(a, b, v) : (a + '–' + b + ' bpm · ' + v.toLocaleString('zh-CN') + ' 次');
     el('rect', {
       x: 20 + i * bw, y: o.h - 28 - bh, width: Math.max(1, bw - 1.5), height: bh,
       fill: o.color, opacity: 0.75, rx: 1.5,
+    }, s);
+    el('rect', {
+      x: 20 + i * bw, y: 22, width: Math.max(2, bw), height: o.h - 50,
+      fill: 'transparent', 'data-tip': tip,
     }, s);
   });
   el('line', { x1: 20, y1: o.h - 28, x2: o.w - 20, y2: o.h - 28, stroke: 'var(--axis)' }, s);
@@ -377,7 +406,7 @@ export function dayStrip(hourly, opts) {
   hr.forEach((v, i) => { if (v > 0) d += (d ? ' L' : 'M') + (X(i) + innerW / 48) + ' ' + Y(v); });
   el('path', { d, fill: 'none', stroke: 'var(--green)', 'stroke-width': 2.4, 'stroke-linejoin': 'round' }, s);
 
-  // 只标最高和最低各一个点，多了会糊
+  // 只标最高和最低各一个点，并限制在绘图区内防撞坐标轴
   const iMin = hr.indexOf(Math.min.apply(null, hrv));
   const iMax = hr.indexOf(Math.max.apply(null, hrv));
   [[iMin, -1], [iMax, 1]].forEach(pair => {
@@ -386,9 +415,25 @@ export function dayStrip(hourly, opts) {
     if (!(v > 0)) return;
     const x = X(i) + innerW / 48, y = Y(v);
     el('circle', { cx: x, cy: y, r: 3.4, fill: 'var(--green)' }, s);
-    const bx = Math.min(o.w - o.padR - 46, Math.max(o.padL + 2, x - 34));
-    el('text', { x: bx, y: dir > 0 ? y - 9 : y + 16, fill: 'var(--row-text)', 'font-size': 11, 'font-weight': 600 }, s, i + '时 ' + Math.round(v));
+    const bx = Math.min(o.w - o.padR - 54, Math.max(o.padL + 4, x - 24));
+    // 峰值标在点上方；谷值如果贴近底轴则也标在点上方，避免压住曲线或撞底轴
+    const by = dir > 0
+      ? Math.max(12, y - 9)
+      : (y + 16 <= bot - 4 ? y + 15 : Math.max(12, y - 9));
+    el('text', { x: bx, y: by, fill: 'var(--row-text)', 'font-size': 11, 'font-weight': 600 }, s, i + '时 ' + Math.round(v));
   });
+  // 24 小时交互热区：悬停或轻点可看每小时心率与活动能量
+  for (let i = 0; i < 24; i++) {
+    const hv = hr[i], ev = en[i] || 0;
+    if (!(hv > 0) && !(ev > 0)) continue;
+    const parts = [i + '时'];
+    if (hv > 0) parts.push('心率 ' + hv.toFixed(1) + ' bpm');
+    if (ev > 0) parts.push('活动 ' + Math.round(ev) + ' 千卡');
+    el('rect', {
+      x: X(i), y: top, width: Math.max(2, innerW / 24), height: bot - top,
+      fill: 'transparent', 'data-tip': parts.join(' · '),
+    }, s);
+  }
   return s;
 }
 
@@ -418,14 +463,69 @@ export function dualLine(series, opts) {
     for (let i = n - 1; i >= 0; i--) d += ' L' + X(i) + ' ' + Y(series[1].points[i][1]);
     el('path', { d: d + ' Z', fill: series[0].color, opacity: 0.1 }, s);
   }
-  series.forEach(sr => {
+  series.forEach((sr, si) => {
     let d = '';
     sr.points.forEach((p, i) => { d += (i ? ' L' : 'M') + X(i) + ' ' + Y(p[1]); });
     el('path', { d, fill: 'none', stroke: sr.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }, s);
-    sr.points.forEach((p, i) => el('circle', { cx: X(i), cy: Y(p[1]), r: 3, fill: sr.color }, s));
+    sr.points.forEach((p, i) => {
+      const cx = X(i), cy = Y(p[1]);
+      const valText = o.tickFmt ? o.tickFmt(p[1]) : p[1].toFixed(dig);
+      const tip = o.tipFmt ? o.tipFmt(si, p[0], p[1], valText) : ((sr.name ? sr.name + ' ' : '') + p[0] + ' · ' + valText);
+      el('circle', { cx, cy, r: 3, fill: sr.color }, s);
+      el('circle', { cx, cy, r: 9, fill: 'transparent', 'data-tip': tip }, s);
+    });
   });
   el('text', { x: o.pad, y: o.h - 10, fill: 'var(--axis-text)', 'font-size': 10 }, s, series[0].points[0][0]);
   el('text', { x: o.w - o.pad, y: o.h - 10, 'text-anchor': 'end', fill: 'var(--axis-text)', 'font-size': 10 }, s, series[0].points[n - 1][0]);
   return s;
+}
+
+/** 轻量事件委托 Tooltip：悬停（桌面）与轻点（手机）共用，不破坏页面宽度 */
+let tipEl = null;
+function ensureTip() {
+  if (tipEl && tipEl.isConnected) return tipEl;
+  tipEl = document.createElement('div');
+  tipEl.className = 'chart-tip';
+  tipEl.setAttribute('role', 'tooltip');
+  tipEl.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(tipEl);
+  return tipEl;
+}
+
+export function bindTips(root) {
+  if (!root || root.__tipsBound) return;
+  root.__tipsBound = true;
+  const tip = ensureTip();
+
+  const place = (text, clientX, clientY) => {
+    tip.textContent = text;
+    tip.classList.add('on');
+    tip.setAttribute('aria-hidden', 'false');
+    const r = tip.getBoundingClientRect();
+    const pad = 10;
+    const x = Math.min(innerWidth - r.width - pad, Math.max(pad, clientX - r.width / 2));
+    const y = clientY - r.height - 14 >= pad ? clientY - r.height - 14 : clientY + 18;
+    tip.style.left = Math.round(x) + 'px';
+    tip.style.top = Math.round(y) + 'px';
+  };
+  const hide = () => {
+    tip.classList.remove('on');
+    tip.setAttribute('aria-hidden', 'true');
+  };
+
+  root.addEventListener('pointermove', ev => {
+    if (ev.pointerType === 'touch') return;
+    const hit = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    if (!hit) return hide();
+    place(hit.getAttribute('data-tip'), ev.clientX, ev.clientY);
+  });
+  root.addEventListener('pointerleave', hide);
+  root.addEventListener('click', ev => {
+    const hit = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    if (!hit) return hide();
+    const box = hit.getBoundingClientRect();
+    place(hit.getAttribute('data-tip'), box.left + box.width / 2, box.top);
+  });
+  window.addEventListener('scroll', hide, { passive: true });
 }
 

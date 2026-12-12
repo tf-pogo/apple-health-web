@@ -1,12 +1,13 @@
-// AI生成
 import * as C from './charts.js';
 import { pick, spanOf, PRESETS } from './range.js';
 
 // SVG 是整体缩放的：viewBox 900 压到手机 332 显示时，10px 的字只剩 3.7px。
-// 所以窄屏改用接近真实宽度的小画布，元素重排、字号不变。
-const NARROW = typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches;
-const CW = NARROW ? 360 : 900;
-const CH = k => (NARROW ? Math.round(k * 1.35) : k);   // 窄屏给高一点，形状别被压扁
+// 每次渲染按当前视口动态取画布宽，旋转横竖屏或缩放窗口跨过 720px 时自动重排。
+const isNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 720px)').matches;
+const cw = () => (isNarrow() ? 360 : 900);
+const ch = k => (isNarrow() ? Math.round(k * 1.35) : k);   // 窄屏给高一点，形状别被压扁
+let lastNarrow = isNarrow();
+let resizeBound = false;
 
 const nf = new Intl.NumberFormat('zh-CN');
 function num(v) { return nf.format(Math.round(v)); }
@@ -335,6 +336,21 @@ export function renderReport(r, ui) {
     paintHead();
   }
 
+  C.bindTips(ui.view);
+  if (!resizeBound && typeof window !== 'undefined') {
+    resizeBound = true;
+    let rt = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(rt);
+      rt = setTimeout(() => {
+        const now = isNarrow();
+        if (now !== lastNarrow) {
+          lastNarrow = now;
+          if (R && UI) renderTab(CUR, UI);
+        }
+      }, 150);
+    });
+  }
   renderTab(CUR, ui);
 }
 
@@ -737,7 +753,7 @@ function pMobility(r, days) {
   add('左右很均衡', '不对称 ' + dec(asym, 1) + '%。', asym <= 1 && g.asym.length > 20);
   add('左右有差', '不对称 ' + dec(asym, 1) + '%，超过 5% 那一档。', asym >= 5);
   add('站得很稳', '行走稳定度 ' + dec(steady, 0) + '%。', steady >= 98);
-  add('步态很稳', '不对称 ' + dec(asym, 1) + '%、稳定度 ' + dec(steady, 0) + '%，六年几乎没变过。',
+  add('步态很稳', '不对称 ' + dec(asym, 1) + '%、稳定度 ' + dec(steady, 0) + '%，这段时间几乎没怎么变。',
     asym > 0 && asym < 6 && steady >= 95);
   add('值得留意', '不对称 ' + dec(asym, 1) + '%、稳定度 ' + dec(steady, 0) + '%，这两项一起偏低时值得找人看看。',
     asym >= 6 && steady > 0 && steady < 95);
@@ -816,8 +832,8 @@ function funFacts(r, days, sleepSum) {
   }
   if (km > 0) {
     add(num(km) + ' km', '走和跑过的路',
-      km >= 1700
-        ? '够从绵竹一路走到北京，还多 ' + num(km - 1700) + ' 公里'
+      km >= 42.195
+        ? '相当于 ' + dec(km / 42.195, 1) + ' 场全程马拉松'
         : '相当于 400 米操场 ' + num(km * 2.5) + ' 圈');
   }
   if (sleepDays > 0) {
@@ -1009,12 +1025,11 @@ function viewOverview(r, host) {
   if (hasDayHr) {
     mount('#c-dayline', C.dayStrip({
       hr: r.hr.hourAvg, energy: r.energy.hour, bed: bedH, wake: wakeH,
-    }, { w: CW, h: CH(250) }));
+    }, { w: cw(), h: ch(250) }));
   } else {
     mount('#c-dayline', '<p class="note">这段范围没有按小时心率采样，暂时画不出 24 小时曲线。</p>');
   }
   if (mBed.length >= 3) {
-    // 图上的值是「从中午 12 点往后数的小时」，刻度要换算回真实时刻
     // 轴上的值是「从中午 12 点往后数的小时」，刻度要换回真实时刻
     const tone = v => {
       const t = ((v + 12) % 24 + 24) % 24;
@@ -1022,9 +1037,9 @@ function viewOverview(r, host) {
       return String(hh).padStart(2, '0') + ':' + String(Math.round((t - hh) * 60) % 60).padStart(2, '0');
     };
     mount('#c-drift', C.dualLine([
-      { color: 'var(--violet)', points: mBed },
-      { color: 'var(--blue)', points: mWake },
-    ], { w: CW, h: CH(210), pad: NARROW ? 42 : 46, tickFmt: tone, band: true }));
+      { name: '入睡', color: 'var(--violet)', points: mBed },
+      { name: '起床', color: 'var(--blue)', points: mWake },
+    ], { w: cw(), h: ch(210), pad: isNarrow() ? 42 : 46, tickFmt: tone, band: true }));
   }
 
   // 速览行直接切 tab，不用回顶部再点
@@ -1096,6 +1111,7 @@ function viewAudio(r, host) {
     size: 400, min: 40, max: Math.max(70, hp.max),
     centerValue: hp.avg,
     centerLabel: '平均 dB',
+    tipFmt: (h, v) => h + '时 · 平均 ' + dec(v, 1) + ' dB',
     color: (v, lo, hi) => {
       const t = (v - lo) / (hi - lo || 1);
       return t > 0.8 ? 'var(--red)' : t > 0.55 ? 'var(--amber)' : 'var(--blue)';
@@ -1103,10 +1119,11 @@ function viewAudio(r, host) {
   }));
   const recent = hp.day.slice(-120);
   mount('#c-day', C.bars(recent.map(d => d[1]), {
-    w: CW, h: CH(170), color: 'var(--amber)', labels: true,
+    w: cw(), h: ch(170), color: 'var(--amber)', labels: true,
     yAxis: true,
     yFmt: v => (v >= 10 ? String(Math.round(v)) : v.toFixed(v % 1 ? 1 : 0)) + ' h',
     labelFmt: i => recent[i][0].slice(5),
+    tipFmt: (i, v) => recent[i][0] + ' · ' + hm(v),
   }));
 }
 
@@ -1203,13 +1220,21 @@ function viewHeart(r, host) {
     size: 400, min: 50, max: Math.max(120, Math.max.apply(null, hr.hourAvg)),
     centerValue: hr.p50,
     centerLabel: '中位心率',
+    tipFmt: (h, v) => h + '时 · 平均 ' + dec(v, 1) + ' bpm',
     color: (v) => v >= 100 ? 'var(--red)' : v >= 85 ? 'var(--amber)' : 'var(--blue)',
   }));
-  mount('#c-hist', C.histogram(hr.hist, { min: hr.histMin, bin: hr.histBin, color: 'var(--red)', w: CW, h: CH(180) }));
-  mount('#c-hrday', C.line(hr.day.map(d => [d[0], d[1]]), { color: 'var(--green)', w: CW, h: CH(230), pad: NARROW ? 30 : 34 }));
+  mount('#c-hist', C.histogram(hr.hist, { min: hr.histMin, bin: hr.histBin, color: 'var(--red)', w: cw(), h: ch(180) }));
+  mount('#c-hrday', C.line(hr.day.map(d => [d[0], d[1]]), {
+    color: 'var(--green)', w: cw(), h: ch(230), pad: isNarrow() ? 30 : 34,
+    tipFmt: (d, v) => d + ' · 平均 ' + v + ' bpm',
+  }));
   // 短短一段用一整年的格子会空成一片，30 天就按 30 天排
   const shortCal = hr.day.length <= 120;
-  const calOpt = { cell: shortCal ? (NARROW ? 14 : 16) : (NARROW ? 9 : 11), gap: shortCal ? 3.5 : 2.4, color: 'var(--red)', sqrt: false, min: lo, max: hi };
+  const calOpt = {
+    cell: shortCal ? (isNarrow() ? 14 : 16) : (isNarrow() ? 9 : 11),
+    gap: shortCal ? 3.5 : 2.4, color: 'var(--red)', sqrt: false, min: lo, max: hi,
+    tipFmt: (d, v) => (v ? d + ' · ' + v + ' bpm' : d + ' · 无记录'),
+  };
   mount('#c-hrcal', shortCal
     ? C.calendar(hr.day, calOpt)
     : C.calendarYears(hr.day, calOpt));
@@ -1243,7 +1268,7 @@ function viewSleep(r, host) {
   h += card('每一夜，从几点睡到几点', ns.length + ' 夜',
     '<div id="c-bands" class="chart"></div>',
     '一条线是一夜，贴着轴往下掉就是越睡越晚的时段。纵轴把中午 12 点当成 0 点，这样跨零点的夜晚才连得起来。');
-  const lenN = Math.min(NARROW ? 60 : 90, ns.length);
+  const lenN = Math.min(isNarrow() ? 60 : 90, ns.length);
   h += card('睡多久', '最近 ' + lenN + ' 夜',
     '<div id="c-len" class="chart"></div>', '');
   h += card('睡眠结构', '平均每晚',
@@ -1273,12 +1298,13 @@ function viewSleep(r, host) {
   ]), '');
 
   host.innerHTML = h;
-  mount('#c-bands', C.sleepBands(ns, { w: CW, h: CH(280), padL: NARROW ? 36 : 44 }));
+  mount('#c-bands', C.sleepBands(ns, { w: cw(), h: ch(280), padL: isNarrow() ? 36 : 44 }));
   const recentSleep = ns.slice(-lenN);
   mount('#c-len', C.bars(recentSleep.map(x => x.asleep), {
-    w: CW, h: CH(185), color: 'var(--blue)', labels: true, yAxis: true,
+    w: cw(), h: ch(185), color: 'var(--blue)', labels: true, yAxis: true,
     yFmt: v => (v % 1 ? v.toFixed(1) : String(v)) + ' h',
     labelFmt: i => recentSleep[i].d.slice(5),
+    tipFmt: (i, v) => recentSleep[i].d + ' · ' + dec(v, 1) + ' 小时',
     refLine: 7, refLabel: '7h',
   }));
   mount('#c-donut', C.donut([
@@ -1323,7 +1349,7 @@ function viewActivity(r, host) {
 
   h += card('哪些天真的在走路', sd.length + ' 个有效日',
     '<div id="c-cal" class="chart"></div>',
-    '每一格是一天，颜色越亮走得越多。中间那几片黑，不是没走路，是那段时间压根没戴表。');
+    '每一格是一天，颜色越亮走得越多。空白的格子不是没走路，是那段时间没有佩戴记录。');
   // 三环：ActivitySummary 是手表每天自己汇总的 Move/Exercise/Stand，
   // 和 Record 里的能量/运动分钟不是一回事，达成率只能用它算
   const as = r.actsum || [];
@@ -1349,7 +1375,7 @@ function viewActivity(r, host) {
       stat(as.length ? Math.round(closedMove / as.length * 100) + '%' : '—', '活动环达成率', closedMove + ' / ' + as.length + ' 天') +
       stat(as.length ? Math.round(closedEx / as.length * 100) + '%' : '—', '锻炼环达成率', closedEx + ' / ' + as.length + ' 天') +
       stat(as.length ? Math.round(closedStand / as.length * 100) + '%' : '—', '站立环达成率', closedStand + ' / ' + as.length + ' 天') +
-      stat(bestRun + ' 天', '最长连续全合上', '共 ' + allThree + ' 天三期都合上') +
+      stat(bestRun + ' 天', '最长连续全合上', '共 ' + allThree + ' 天三环都合上') +
     '</div>',
     '三环达成率只用 Apple 自己写的 ActivitySummary，和上面按 Record 累加的能量不是同一套口径。');
   if (wk.length) {
@@ -1420,13 +1446,17 @@ function viewActivity(r, host) {
 
   host.innerHTML = h;
   const shortCal = sd.length <= 120;
-  const calOpt = { cell: shortCal ? (NARROW ? 14 : 16) : (NARROW ? 10 : 12), gap: shortCal ? 3.5 : 2.4 };
+  const calOpt = {
+    cell: shortCal ? (isNarrow() ? 14 : 16) : (isNarrow() ? 10 : 12),
+    gap: shortCal ? 3.5 : 2.4,
+    tipFmt: (d, v) => (v ? d + ' · ' + num(v) + ' 步' : d + ' · 无记录'),
+  };
   mount('#c-cal', shortCal ? C.calendar(sd, calOpt) : C.calendarYears(sd, calOpt));
   mount('#c-rings', C.hbarsHTML([
     { name: '活动环 Move', value: closedMove, valueText: closedMove + ' / ' + as.length },
     { name: '锻炼环 Exercise', value: closedEx, valueText: closedEx + ' / ' + as.length },
     { name: '站立环 Stand', value: closedStand, valueText: closedStand + ' / ' + as.length },
-    { name: '三期全合上', value: allThree, valueText: allThree + ' / ' + as.length },
+    { name: '三环全合上', value: allThree, valueText: allThree + ' / ' + as.length },
   ], { color: 'var(--green)', labelW: 130 }));
   if (wk.length) {
     mount('#c-wk', C.hbarsHTML(wk.map(([k, v]) => ({ name: labelOf('Workout:' + k), value: v, valueText: v + ' 次' })), { color: 'var(--blue)', labelW: 150 }));
@@ -1480,10 +1510,10 @@ function viewEnergy(r, host) {
 
   h += card('一天里，身体什么时候最累', num(ef.n) + ' 次采样 · 按小时平均',
     '<div id="c-efclock" class="chart"></div>',
-    'Apple 的 PhysicalEffort 是「每分钟每公斤体重消耗多少千卡」，跟体重无关，能直接横向比较。凌晨 4 点前后最低，下午和傍晚最高。');
+    'Apple 的 PhysicalEffort 是「每小时每公斤体重消耗多少千卡」，跟体重无关，能直接横向比较。凌晨 4 点前后最低，下午和傍晚最高。');
   h += card('每天的身体负荷', effDay.length + ' 天',
     '<div id="c-efday" class="chart"></div>',
-    '每天所有采样的平均值。曲线抬起来的那几段，是开始认真跑步之后。');
+    '每天所有采样的平均值，曲线抬高的阶段往往对应活动更密集的时期。');
   // 静息占了近九成，画成饼永远是一大一小；改成上面看构成、下面看一天里什么时候动
   const days = r.days || 1;
   const workKcal = Math.round((r.workouts || []).reduce((s, w) => s + (w.kcal || 0), 0));
@@ -1509,7 +1539,7 @@ function viewEnergy(r, host) {
     '<div id="c-standh" class="chart"></div>',
     '手表每小时判一次「站着」还是「坐着」，缺的那部分是没戴表的时段。');
 
-  // 极值：负荷是「每分钟每公斤体重的千卡」，峰值封顶 20
+  // 极值：负荷是「每小时每公斤体重的千卡」，峰值常被封顶在 20
   const ePeak = dayPeak(r.byDay, 'effMax', 'max');
   let eAvgHi = null;
   for (const d in r.byDay) {
@@ -1541,21 +1571,29 @@ function viewEnergy(r, host) {
     size: 400, min: 1.5, max: Math.max(5, Math.max.apply(null, ef.hourAvg)),
     centerValue: ef.avg,
     centerLabel: '平均负荷',
+    tipFmt: (h, v) => h + '时 · 负荷 ' + dec(v, 2) + ' kcal/hr·kg',
     color: (v, lo, hi) => {
       const t = (v - lo) / (hi - lo || 1);
       return t > 0.8 ? 'var(--red)' : t > 0.55 ? 'var(--amber)' : 'var(--blue)';
     },
   }));
-  mount('#c-efday', C.line(effDay, { color: 'var(--amber)', w: CW, h: CH(230), pad: NARROW ? 30 : 34, minPad: 0.3 }));
+  mount('#c-efday', C.line(effDay, {
+    color: 'var(--amber)', w: cw(), h: ch(230), pad: isNarrow() ? 30 : 34, minPad: 0.3,
+    tipFmt: (d, v) => d + ' · ' + dec(v, 2) + ' kcal/hr·kg',
+  }));
   mount('#c-enhour', C.bars(hourAvgE, {
-    w: CW, h: CH(190), color: 'var(--amber)', pad: NARROW ? 26 : 30,
+    w: cw(), h: ch(190), color: 'var(--amber)', pad: isNarrow() ? 26 : 30,
     labelFmt: hh => hh + '时',
+    tipFmt: (hh, v) => hh + '时 · 日均 ' + dec(v, 1) + ' 千卡',
   }));
   // 楼层：没直接存日明细的求和，用 byDay 里的 flights 现算
   const fl = Object.keys(r.byDay).sort()
     .filter(d => r.byDay[d].flights)
     .map(d => [d, r.byDay[d].flights]);
-  mount('#c-flights', C.line(byMonthSum(fl).slice(-24), { color: 'var(--green)', w: CW, h: CH(200), pad: NARROW ? 30 : 34, minPad: 0 }));
+  mount('#c-flights', C.line(byMonthSum(fl).slice(-24), {
+    color: 'var(--green)', w: cw(), h: ch(200), pad: isNarrow() ? 30 : 34, minPad: 0,
+    tipFmt: (m, v) => m + ' · 累计 ' + num(v) + ' 层',
+  }));
   mount('#c-standh', C.hbarsHTML([
     { name: '站着', value: r.standHour.stood, valueText: num(r.standHour.stood) + ' 小时' },
     { name: '坐着', value: r.standHour.idle, valueText: num(r.standHour.idle) + ' 小时',
@@ -1609,7 +1647,7 @@ function viewMobility(r, host) {
     '<div id="c-sl" class="chart"></div>', '');
   h += card('双支撑占比', '按月平均',
     '<div id="c-bal" class="chart"></div>',
-    '两只脚同时着地的时间占比，正常走路约 20–35%。这里是按月平均——六年基本没动过，一直在 29–31% 之间，中间那次下沉是 2025 年春天。');
+    '两只脚同时着地的时间占比，正常走路约 20–35%。按月取平均后，曲线越平稳说明步态越一致。');
   h += card('上楼有多快', '按月平均',
     '<div id="c-stair" class="chart"></div>',
     'StairAscentSpeed 是手表在你爬楼时估算的垂直速度，一般 0.2–0.5 m/s。下楼速度波动更大，放在下面一起看。');
@@ -1639,10 +1677,10 @@ function viewMobility(r, host) {
   ]), '');
 
   host.innerHTML = h;
-  mount('#c-spd', C.line(g.speed, { color: 'var(--green)', w: CW, h: CH(220), pad: NARROW ? 30 : 34, minPad: 0.15 }));
-  mount('#c-sl', C.line(g.stepLen, { color: 'var(--blue)', w: CW, h: CH(200), pad: NARROW ? 30 : 34, minPad: 1 }));
-  mount('#c-bal', C.line(byMonthAvg(pctOf(g.dblSup)), { color: 'var(--amber)', w: CW, h: CH(210), pad: NARROW ? 30 : 34, minPad: 0.5 }));
-  mount('#c-stair', C.line(byMonthAvg(g.asc), { color: 'var(--violet)', w: CW, h: CH(200), pad: NARROW ? 30 : 34, minPad: 0.02 }));
+  mount('#c-spd', C.line(g.speed, { color: 'var(--green)', w: cw(), h: ch(220), pad: isNarrow() ? 30 : 34, minPad: 0.15, tipFmt: (d, v) => d + ' · ' + dec(v, 2) + ' km/h' }));
+  mount('#c-sl', C.line(g.stepLen, { color: 'var(--blue)', w: cw(), h: ch(200), pad: isNarrow() ? 30 : 34, minPad: 1, tipFmt: (d, v) => d + ' · ' + dec(v, 1) + ' cm' }));
+  mount('#c-bal', C.line(byMonthAvg(pctOf(g.dblSup)), { color: 'var(--amber)', w: cw(), h: ch(210), pad: isNarrow() ? 30 : 34, minPad: 0.5, tipFmt: (m, v) => m + ' · ' + dec(v, 1) + '%' }));
+  mount('#c-stair', C.line(byMonthAvg(g.asc), { color: 'var(--violet)', w: cw(), h: ch(200), pad: isNarrow() ? 30 : 34, minPad: 0.02, tipFmt: (m, v) => m + ' · ' + dec(v, 2) + ' m/s' }));
   mount('#c-fit', C.hbarsHTML([
     { name: '行走稳定度', value: steadyLast, valueText: steadyLast ? Math.round(steadyLast) + '%' : '—',
       sub: g.steady.length ? g.steady.length + ' 次 · 最低 ' + Math.round(Math.min.apply(null, g.steady.map(x => x[1])) * 100) + '%' : '' },

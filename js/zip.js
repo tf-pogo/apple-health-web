@@ -22,12 +22,14 @@ async function findEocd(file) {
   const head = await u8(file.slice(file.size - tailLen));
   const v = dv(head);
   for (let i = head.length - 22; i >= 0; i--) {
-    if (v.getUint32(i, true) === EOCD_SIG) {
-      return {
-        cdSize: v.getUint32(i + 12, true),
-        cdOffset: v.getUint32(i + 16, true),
-        count: v.getUint16(i + 10, true),
-      };
+    if (v.getUint32(i, true) === EOCD_SIG && v.getUint16(i + 20, true) === head.length - i - 22) {
+      const cdSize = v.getUint32(i + 12, true);
+      const cdOffset = v.getUint32(i + 16, true);
+      const count = v.getUint16(i + 10, true);
+      if (cdOffset === 0xFFFFFFFF || cdSize === 0xFFFFFFFF || count === 0xFFFF) {
+        throw new Error('暂不支持超过 4 GB 或 ZIP64 格式的压缩包');
+      }
+      return { cdSize, cdOffset, count };
     }
   }
   throw new Error('不是有效的 ZIP 文件（找不到中央目录）');
@@ -42,9 +44,11 @@ export async function openZip(file) {
   const cd = await u8(file.slice(cdOffset, cdOffset + cdSize));
   const v = dv(cd);
   const entries = [];
+  const td = new TextDecoder('utf-8');
   let p = 0;
   for (let i = 0; i < count && p + 46 <= cd.length; i++) {
     if (v.getUint32(p, true) !== CEN_SIG) break;
+    const flags   = v.getUint16(p + 8, true);
     const method  = v.getUint16(p + 10, true);
     const csize   = v.getUint32(p + 20, true);
     const usize   = v.getUint32(p + 24, true);
@@ -52,8 +56,8 @@ export async function openZip(file) {
     const extLen  = v.getUint16(p + 30, true);
     const cmtLen  = v.getUint16(p + 32, true);
     const localOff= v.getUint32(p + 42, true);
-    const name = new TextDecoder('utf-8').decode(cd.subarray(p + 46, p + 46 + nameLen));
-    entries.push({ name, method, csize, usize, localOff });
+    const name = td.decode(cd.subarray(p + 46, p + 46 + nameLen));
+    entries.push({ name, method, csize, usize, localOff, encrypted: (flags & 1) !== 0 });
     p += 46 + nameLen + extLen + cmtLen;
   }
   return new ZipFile(file, entries);
@@ -79,10 +83,17 @@ export class ZipFile {
     return this.entries.filter(e => re.test(e.name));
   }
 
-  /** 读出条目的原始字节（小文件用，比如 GPX / CSV） */
-  async bytes(entry) {
+  _resolve(entry) {
     const e = typeof entry === 'string' ? this.find(entry) : entry;
     if (!e) throw new Error('条目不存在');
+    if (e.encrypted) throw new Error('暂不支持带密码加密的 ZIP 压缩包');
+    if (e.method !== 0 && e.method !== 8) throw new Error('不支持的 ZIP 压缩方式（method ' + e.method + '）');
+    return e;
+  }
+
+  /** 读出条目的原始字节（小文件用，比如 GPX / CSV） */
+  async bytes(entry) {
+    const e = this._resolve(entry);
     const start = await this.dataStart(e);
     const blob = this.file.slice(start, start + e.csize);
     if (e.method === 0) return new Uint8Array(await blob.arrayBuffer());
@@ -92,13 +103,13 @@ export class ZipFile {
 
   /** 读出文本（小文件用） */
   async text(entry) {
-    const e = typeof entry === 'string' ? this.find(entry) : entry;
+    const e = this._resolve(entry);
     return new TextDecoder('utf-8').decode(await this.bytes(e));
   }
 
   /** 流：大文件必须走这里，不然内存撑不住 */
   async stream(entry) {
-    const e = typeof entry === 'string' ? this.find(entry) : entry;
+    const e = this._resolve(entry);
     const start = await this.dataStart(e);
     const blob = this.file.slice(start, start + e.csize);
     if (e.method === 0) return blob.stream();

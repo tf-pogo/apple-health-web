@@ -50,7 +50,7 @@ ES module 和 Worker 都不吃 `file://`，必须起个 http 服务。
 | `npm run dev` | 静态服务 + 文件一变就热重载（8777）。开发用这个 |
 | `npm run serve` | 纯静态服务，没有热重载 |
 | `npm run parse -- <导出.zip> [out.json]` | 命令行解析，不开浏览器就能核对数字 |
-| `npm test` | 9 条纯函数回归，不读真实数据 |
+| `npm test` | 12 条纯函数回归，不读真实数据 |
 | `node tools/shot.mjs 名字=url` | 截全页图，并报横向溢出与运行时异常（自动找本机 Chrome） |
 
 `parse` 会打印扫描行数、记录条数、有数据的天数，并把完整聚合结果写成 JSON。
@@ -107,7 +107,7 @@ LICENSE               MIT
 
 ### 第一次接手，按这个顺序走
 
-1. `npm test` —— 9 条纯函数回归，必须全绿。不读真实数据，0.1 秒跑完。
+1. `npm test` —— 12 条纯函数回归，必须全绿。不读真实数据，0.1 秒跑完。
 2. `npm run parse -- <导出.zip> out/report.json` —— **仓库里没有数据**（`out/` 在 `.gitignore` 里），预览页要靠这一步生成。
 3. `node tools/dev.mjs` → 开 <http://127.0.0.1:8777/preview.html>，不选文件、不解压，直接看到八个视图。
 4. 改一行，页面自动重载（tab 和滚动位置都保留）。改完 `node tools/shot.mjs` 截图验收。
@@ -153,7 +153,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `tools/dev.mjs` | 静态 + `fs.watch` + SSE `/__reload` | 热重载范围 |
 | `tools/parse-local.mjs` | Node 版解析器，输出 `out/report.json` | 命令行核对数字 |
 | `tools/shot.mjs` | 开发用截图探针：起 headless Chrome，按 `名字=url` 截全页图并报溢出/异常 | 截图验收 |
-| `tests/golden.test.mjs` | 9 条纯函数回归：不读真实数据，用合成 XML 跑 `analyze` 与 `pick` | 守住数据层不漂移 |
+| `tests/golden.test.mjs` | 12 条纯函数回归：不读真实数据，用合成 XML / 边界输入跑 `parse` / `zip` / `analyze` / `pick` | 守住数据层不漂移 |
 | `package.json` | 只有四个脚本：`serve` / `dev` / `parse` / `test`，没有依赖 | 加脚本 |
 
 ## 解析层
@@ -296,7 +296,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `CUR` | 当前 tab key |
 | `RANGE` | `{from, to, preset}` |
 | `TABS` | `[['overview','概览'],['audio','耳朵'],['heart','心脏'],['sleep','睡眠'],['activity','活动'],['energy','能量'],['mobility','移动'],['devices','设备']]` |
-| `NARROW` / `CW` / `CH(k)` | 窄屏判定、图表画布宽（360 或 900）、窄屏高度 ×1.35 |
+| `isNarrow()` / `cw()` / `ch(k)` | 按当前视口动态计算的窄屏判定、图表画布宽（360 或 900）、窄屏高度 ×1.35；跨越 720px 阈值自动重绘 |
 
 换范围只调 `applyRange(from, to)`：重算 `R` → 重写标题 → 只重画当前 tab。
 
@@ -373,9 +373,9 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 - 六根（或五、四根）指针是**描述**不是评分，`dim(name, p, val, lo, hi)` 里 `p` 会 `clamp01`。
 - 入睡时刻的标准差必须先换坐标系：`(clockNum(x.bed) + 12) % 24`，否则 23:50 与 00:10 会被算成差 8 小时。
 
-## 图表 API（`js/charts.js`，14 个导出）
+## 图表 API（`js/charts.js`，15 个导出）
 
-全部零依赖手写 SVG。内部 `el(tag, attrs, parent, text)` 有一条关键规则：**attrs 里含 `var(` 的字符串走 `style.setProperty`，其余走 `setAttribute`** —— 演示属性不认 CSS 变量，只有落到 style 才能跟着主题变。
+全部零依赖手写 SVG。内部 `el(tag, attrs, parent, text)` 有一条关键规则：**attrs 里含 `var(` 的字符串走 `style.setProperty`，其余走 `setAttribute`** —— 演示属性不认 CSS 变量，只有落到 style 才能跟着主题变。所有核心图表均支持 `tipFmt` 定制 `data-tip`，配合 `bindTips(root)` 提供桌面悬停与手机轻点 MD3E Plain Tooltip。
 
 | 函数 | 入参 | 主要 opts | 备注 |
 | --- | --- | --- | --- |
@@ -391,7 +391,8 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `sleepBands(nights, o)` | `{d,asleep,bed,wake}` | `w, h:260, padL:44, padB:26` | 纵轴 `(hh+12)%24`，中午 12 点当 0；每夜独立 rect |
 | `histogram(hist, o)` | 桶数组 | `w, h:180, min:30, bin:5, color` | |
 | `dayStrip(hourly, o)` | `{hr[24], energy[24], bed, wake}` | `w, h:240, padL:34, padR:16` | 睡眠带跨午夜拆两截；只标最高最低各一点 |
-| `dualLine(series, o)` | `[{color, points}]` | `w, h:210, pad:40, minPad:0.4, tickFmt, band` | `band:true` 把两条线之间填色（睡着的时长） |
+| `dualLine(series, o)` | `[{color, points}]` | `w, h:210, pad:40, minPad:0.4, tickFmt, band, tipFmt` | `band:true` 把两条线之间填色（睡着的时长） |
+| `bindTips(root)` | 容器节点 | — | 事件委托 Tooltip（`--inverse-surface`），悬停与轻点共用，不撑宽页面 |
 
 ## 样式与 DOM 契约
 
@@ -529,7 +530,7 @@ URL 参数速查：`?preset=7d|1m|1y|all`（**不是 1w**）、`?from=YYYY-MM-DD
 | 卡 | 怎么算的 |
 | --- | --- |
 | 心脏跳了 | 每日平均心率 × 1440 分钟 × 有心率的天数。**是估算**，因为不是 24 小时都在采 |
-| 走和跑过的路 | 步行与跑步距离累加。超过 1,700 km 就说「够从绵竹走到北京」，不到就说相当于 400 米操场几圈 |
+| 走和跑过的路 | 步行与跑步距离累加。超过 42.195 km 换算成全程马拉松场数，不到就说相当于 400 米操场几圈 |
 | 睡掉了 | 每晚睡眠时长累加 ÷ 24。超过 30 天才换算成月 |
 | 耳机戴了 | 每条音量采样的持续区间累加 ÷ 24，跟 iOS 里「耳机音量」的统计口径一致 |
 | 爬出来的高度 | 爬楼层数 × 3 米，超过 8,848 米就换算成几个珠峰 |
@@ -770,7 +771,7 @@ node tools/dev.mjs            # http://127.0.0.1:8777/preview.html
 | ✅ | 逐日索引扩容 | `byDay` 从 464 天涨到 739 天：身体负荷、静息能量、骑行、爬楼、站立判定、六项步态都进了每日一格，切范围只求和 |
 | ✅ | 能量页 | 6 张数卡 + 24 小时负荷环 + 每日负荷折线 + 静息/活动甜甜圈 + 每月爬楼 + 站立/坐着 |
 | ✅ | 移动页 | 步速 / 步长 / 双支撑 / 上楼四条折线 + 活动能力体检横条 |
-| ✅ | 活动页三环 | ActivitySummary 397 天：活动 52%、锻炼 52%、站立 68%、三期全中 161 天、最长连续 10 天 |
+| ✅ | 活动页三环 | ActivitySummary 397 天：活动 52%、锻炼 52%、站立 68%、三环全中 161 天、最长连续 10 天 |
 | ✅ | 你的一天 | 24 小时横轴：睡觉那段 + 每小时心率 + 每小时烧的能量，一条轴上叠着看 |
 | ✅ | 作息在漂 | 每月平均入睡与起床两条线，中间那块面积就是实际睡了多久 |
 | ✅ | 极值改小卡 | 从表格换成小模块，八张：心跳最快最慢、走最多、睡最长、最晚睡、听得最响、负荷最高、血氧最低 |
@@ -821,6 +822,16 @@ node tools/dev.mjs            # http://127.0.0.1:8777/preview.html
 | ✅ | M6 落地页 Hero 几何升级 | 12 瓣 Scallop Cookie 有机几何上传底座（悬停弹簧旋转）+ 四叶 Clover 品牌徽标 + 折叠说明卡 |
 | ✅ | P1-1 睡眠甜甜圈与柱图刻度 | 修复桌面端甜甜圈尺寸与左右分栏居中；「睡多久」补纵轴小时刻度、日期标签与 `7h` 虚线参考线 |
 | ✅ | P1-2 活动日历短范围与口径统一 | 活动/心率短范围（≤120 天）自适应紧凑日历格；睡眠页平均入睡/起床对齐 `asleep >= 3` 口径，与人格卡一致 |
+
+### 阶段 5.4 · P1 体验深化与健壮性加固 ✅
+
+P1 剩余三项已全部完成、通过 12 条单测与全端探针验收并同步 GitHub：
+
+| | 事项 | 说明 |
+| --- | --- | --- |
+| ✅ | P1-3 通用化文案与笔误修正 | 落地页标题改为「时间日志」、步跑距离改为马拉松/操场换算、移除写死年份/城市旁白，修正「三环」「每小时」「空白格子」及清理文件头注释 |
+| ✅ | P1-4 全图表 MD3E 交互 Tooltip | 9 类 SVG 图表补齐 `data-tip` + `tipFmt`，`bindTips(root)` 统一提供 MD3E Plain Tooltip（桌面悬停 + 手机轻点） |
+| ✅ | P1-5 细节与解析健壮性加固 | `isNarrow()` / `cw()` / `ch()` 响应跨 720px 缩放重绘；`?theme=` 不写 `localStorage`；`attr()` 空白边界与 `lines()` 去 `\r`；ZIP64/加密包/压缩方式校验；`dayStrip` 极值标签限域防撞轴；单测扩至 12 条 |
 
 ### 阶段 5 · 工程（等确认）
 

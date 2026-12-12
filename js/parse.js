@@ -10,12 +10,13 @@ export async function* lines(stream) {
     buf += value;
     let idx = 0, cut;
     while ((cut = buf.indexOf('\n', idx)) !== -1) {
-      yield buf.slice(idx, cut);
+      const end = cut > idx && buf.charCodeAt(cut - 1) === 13 ? cut - 1 : cut;
+      yield buf.slice(idx, end);
       idx = cut + 1;
     }
     buf = idx ? buf.slice(idx) : buf;
   }
-  if (buf.length) yield buf;
+  if (buf.length) yield buf.charCodeAt(buf.length - 1) === 13 ? buf.slice(0, -1) : buf;
 }
 
 export function unescapeXml(s) {
@@ -24,14 +25,20 @@ export function unescapeXml(s) {
           .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 }
 
-/** 在字符串里找 key="value"，不构造对象，比正则快 */
+/** 在字符串里找 key="value"（要求前导空白），不构造对象，比正则快且不误匹配后缀 */
 export function attr(s, key) {
   const k = key + '="';
-  const i = s.indexOf(k);
-  if (i < 0) return '';
-  const from = i + k.length;
-  const j = s.indexOf('"', from);
-  return j < 0 ? '' : s.slice(from, j);
+  let pos = 0;
+  for (;;) {
+    const i = s.indexOf(k, pos);
+    if (i < 0) return '';
+    if (i === 0 || s.charCodeAt(i - 1) <= 32) {
+      const from = i + k.length;
+      const j = s.indexOf('"', from);
+      return j < 0 ? '' : s.slice(from, j);
+    }
+    pos = i + 1;
+  }
 }
 
 /** <<HKDevice: 0x.., name:AirPods Pro, manufacturer:Apple Inc., ...>> → AirPods Pro */

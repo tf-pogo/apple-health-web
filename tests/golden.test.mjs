@@ -1,4 +1,3 @@
-// AI生成
 /**
  * 黄金测试：守住「数字只有一份口径」这条红线。
  *
@@ -9,7 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAggregator, feedLine, finalize } from '../js/analyze.js';
 import { pick, spanOf } from '../js/range.js';
-import { parseDate, sleepNightKey } from '../js/parse.js';
+import { attr, lines, parseDate, sleepNightKey } from '../js/parse.js';
+import { openZip } from '../js/zip.js';
 
 const Q = 'HKQuantityTypeIdentifier';
 
@@ -141,4 +141,34 @@ test('凌晨的睡眠归到前一天', () => {
   assert.equal(sleepNightKey('2026-11-19 03:00:00 +0800'), '2026-11-18');
   assert.equal(sleepNightKey('2026-11-19 23:30:00 +0800'), '2026-11-19');
   assert.equal(sleepNightKey('2026-11-01 01:00:00 +0800'), '2026-10-31');
+});
+
+test('attr 只匹配独立属性名，不误匹配后缀', () => {
+  const tag = '<Record subtype="wrong" type="right" x_unit="bad" unit="km"/>';
+  assert.equal(attr(tag, 'type'), 'right');
+  assert.equal(attr(tag, 'unit'), 'km');
+  assert.equal(attr('type="head"', 'type'), 'head');
+});
+
+test('lines 自动剔除 CRLF 里的回车符', async () => {
+  const enc = new TextEncoder();
+  const stream = new ReadableStream({
+    start(c) {
+      c.enqueue(enc.encode('line1\r\nline2\r\nline3\r'));
+      c.close();
+    },
+  });
+  const out = [];
+  for await (const l of lines(stream)) out.push(l);
+  assert.deepEqual(out, ['line1', 'line2', 'line3']);
+});
+
+test('openZip 对无效文件与 ZIP64 明确报错', async () => {
+  await assert.rejects(() => openZip(new Blob(['not a zip'])), /不是有效的 ZIP/);
+  // 构造一个最小 EOCD，把 cdOffset 设为 0xFFFFFFFF 触发 ZIP64 拒绝
+  const eocd = new Uint8Array(22);
+  const v = new DataView(eocd.buffer);
+  v.setUint32(0, 0x06054b50, true);
+  v.setUint32(16, 0xFFFFFFFF, true);
+  await assert.rejects(() => openZip(new Blob([eocd])), /ZIP64/);
 });

@@ -1481,3 +1481,33 @@ footer {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- P1-4 MD3E Plain Tooltip（图表悬停 / 轻点提示） ---------- */
+.chart-tip {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 200;
+  pointer-events: none;
+  padding: 6px 11px;
+  border-radius: var(--shape-sm);
+  background: var(--inverse-surface);
+  color: var(--inverse-on-surface);
+  font-size: var(--t-label-sm);
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translate3d(0, 4px, 0) scale(.96);
+  transition: opacity var(--dur-effects-fast) var(--motion-effects-fast),
+              transform var(--dur-effects-fast) var(--motion-effects-fast);
+}
+.chart-tip.on {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+svg [data-tip] { cursor: pointer; }
+svg [data-tip]:hover { opacity: 1; }
+
