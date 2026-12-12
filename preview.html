@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/style.css">
 <style>
   /* 只属于开发预览页的那一条 */
+  :root { --sticky-top: 38px; }
   body { padding-top: 30px; }
   #devbar {
     position: fixed; inset: 0 0 auto 0; height: 30px; z-index: 99;
@@ -38,6 +39,7 @@
   }
   #devbar button:hover { color: var(--text); border-color: var(--dim); }
   @media (max-width: 720px) {
+    :root { --sticky-top: 34px; }
     body { padding-top: 26px; }
     #devbar { height: 26px; gap: 7px; padding: 0 10px; font-size: 10.5px; }
     #devbar .sep, #dbsrc, #dbcopy, #devbar .sp { display: none; }

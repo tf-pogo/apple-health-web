@@ -383,7 +383,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | --- | --- | --- | --- |
 | `svg(w, h)` | 宽高 | — | **必须同时 setAttribute viewBox + width + height** |
 | `clockRing(vals, o)` | 24 个数 | `size:420, min, max, color(v,lo,hi), centerValue, centerLabel` | 跳过 0/NaN；每 3 小时一个刻度 |
-| `bars(vals, o)` | 数列 | `w:900, h:180, color, pad:28, labels:true, labelFmt(i)` | 竖直柱 |
+| `bars(vals, o)` | 数列 | `w:900, h:180, color, pad:28, labels:true, labelFmt(i), yAxis, yFmt, refLine, refLabel` | 竖直柱，支持可选虚线参考线 |
 | `line(pts, o)` | `[[label,val]]` | `w, h:220, color:'var(--green)', pad:34, fill:true, minPad:2` | y 刻度位数按量级：跨度≥20 取整、≥1.5 一位、否则两位 |
 | `hbars(items, o)` | `{name,value,sub?}` | `maxItems:10, color, labelW:150` | SVG 版，手机不要用 |
 | `hbarsHTML(items, o)` | 同上 | 加 `base:0` | HTML 版，手机必用；`base` 让窄区间从下沿起画 |
@@ -401,13 +401,13 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 
 | 组 | 变量 |
 | --- | --- |
-| M3 语义色 | `--primary` `--on-primary` `--primary-container` `--on-primary-container` `--secondary-container` `--on-secondary-container` `--tertiary` `--on-tertiary` `--tertiary-container` `--on-tertiary-container` `--error` |
-| 表面五级 | `--surface`（页面底）`--surface-lowest`（卡片）`--surface-low`（卡内小块）`--surface-mid` `--surface-high` `--surface-highest`。**浅色是越高越深，深色是越高越亮** |
-| 语义别名 | `--bg` `--card` `--card2` `--line` `--text` `--muted` `--dim` |
+| M3E 语义色 | `--primary` `--on-primary` `--primary-container` `--on-primary-container` `--secondary` `--on-secondary` `--secondary-container` `--on-secondary-container` `--tertiary` `--on-tertiary` `--tertiary-container` `--on-tertiary-container` `--error` `--on-error` `--error-container` `--on-error-container` `--outline` `--outline-variant` |
+| 严格五级表面 | `--surface-container-lowest` → `--surface-container-low` → `--surface-container` → `--surface-container-high` → `--surface-container-highest`（浅色由亮到暗，深色由暗到亮）；通过 `--card-bg` / `--card-inset` / `--toolbar-bg` / `--field-bg` / `--persona-bg` 映射到具体组件 |
+| 语义别名 | `--surface` `--bg` `--card` `--card2` `--line` `--text` `--muted` `--dim` `--on-surface` `--on-surface-variant` |
 | 图表分类色 | `--green` `--blue` `--amber` `--red` `--violet` `--cyan`（饱和度刻意留着，别换成 M3 tonal） |
 | 图表专用 | `--axis` `--axis-text` `--strong` `--row-bg` `--row-text` `--row-sub` `--value-text` `--empty` `--tile` |
-| 其他 | `--glow-1` `--glow-2` `--code-bg` `--btn-bg` `--btn-line` `--btn-hover` `--on-accent` `--shadow` |
-| 形状与动效 | `--r-xl:28px` `--r-lg:24px` `--r-md:16px` `--r-sm:12px` `--r-full`；`--ease-spring` `--ease-std` |
+| 其他 | `--glow-1` `--glow-2` `--code-bg` `--btn-bg` `--btn-line` `--btn-hover` `--on-accent` `--shadow` `--sticky-top` |
+| 形状、动效与字阶 | 4dp 步进 `--shape-xs:4px` ~ `--shape-xl-inc:32px` `--shape-full`（保留 `--r-*` 别名）；双轨动效 `--motion-spatial-fast/default/slow`（现代浏览器走 CSS `linear()` 真实阻尼弹簧）与 `--motion-effects-fast/default`；Emphasized 字阶 `--t-display-lg` ~ `--t-label-sm` |
 
 样式文件的分节（行号）：顶栏 164 / 深浅切换 202 / 落地页 243 / 进度 316 / 报告 349 / 时间范围 412 / 卡片 492 / 人格卡 509 / 换个说法 596 / 横条 791 / 窄屏 825。
 
@@ -808,6 +808,21 @@ node tools/dev.mjs            # http://127.0.0.1:8777/preview.html
 | ✅ | P0-4 耳朵页人格卡夜间/睡前占比 | `pAudio` 改按每小时采样数 `hp.hourN` 计算并修正文案为「聆听采样」 |
 | ✅ | P0-5 `finalize` 与 `pick` 三处口径统一 | `effort.day` 统一日均、`byDay` 补 `rhrN`/`rhrS`/`hrvN`/`hrvS`（向下兼容旧 `report.json`）、`steps.n` 统一天数；黄金测试扩至 9 条 |
 | ✅ | P0-6 概览「你的一天」无睡眠时空白 | `viewOverview` 改为只要有小时心率数据即渲染 `dayStrip`，无睡眠记录仅不叠紫色睡眠带 |
+
+### 阶段 5.3 · 严格遵循 MD3E 与视觉修正 ✅
+
+已全部完成、通过桌面/手机浅深色验收并同步 GitHub：
+
+| | 事项 | 说明 |
+| --- | --- | --- |
+| ✅ | M1 完整色彩角色与五级表面 | 浅/深两套严格单调 `surface-container-*` + 完整语义色角色 + 统一 State Layer 与 3px 焦点环 + 独立日期框表面 |
+| ✅ | M2 Shape Scale 与 Shape Morph | 全站对齐 4dp 步进 Shape Scale（移动端卡片保持 24px 大圆角），范围组/Tab/按钮/速览卡加入选中与按压形态变换 |
+| ✅ | M3 弹簧物理动效 | 双轨动效 token（Spatial 含 CSS `linear()` 阻尼弹簧 + bezier 降级，Effects 无过冲过渡），严格兼容 `prefers-reduced-motion` |
+| ✅ | M4 Emphasized 排版阶梯 | 定义 `--t-display-lg` ~ `--t-label-sm` 字阶，强化标题与 KPI 大数字重反差，保持 12px 可读底线 |
+| ✅ | M5 核心组件 MD3E 升级 | Connected Button Group 范围条、吸顶悬浮导航胶囊（选中变 Squircle）、Hero Tonal 人格卡（含 35-Shape Cookie 徽标）、MD3E Slider 轨道、形状变形加载器 + 波浪进度条 |
+| ✅ | M6 落地页 Hero 几何升级 | 12 瓣 Scallop Cookie 有机几何上传底座（悬停弹簧旋转）+ 四叶 Clover 品牌徽标 + 折叠说明卡 |
+| ✅ | P1-1 睡眠甜甜圈与柱图刻度 | 修复桌面端甜甜圈尺寸与左右分栏居中；「睡多久」补纵轴小时刻度、日期标签与 `7h` 虚线参考线 |
+| ✅ | P1-2 活动日历短范围与口径统一 | 活动/心率短范围（≤120 天）自适应紧凑日历格；睡眠页平均入睡/起床对齐 `asleep >= 3` 口径，与人格卡一致 |
 
 ### 阶段 5 · 工程（等确认）
 

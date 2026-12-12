@@ -421,8 +421,11 @@ function peakOf(days) {
 }
 
 /** 人格卡的渲染：概览和七个分区共用同一套结构，只是判定表和指针换成各自的维度 */
+const M3E_COOKIE_PATH = 'M44.7 5.7 Q50.0 1.0 55.3 5.7 Q60.6 10.4 67.6 9.0 Q74.5 7.6 76.7 14.3 Q79.0 21.0 85.7 23.3 Q92.4 25.5 91.0 32.4 Q89.6 39.4 94.3 44.7 Q99.0 50.0 94.3 55.3 Q89.6 60.6 91.0 67.6 Q92.4 74.5 85.7 76.7 Q79.0 79.0 76.7 85.7 Q74.5 92.4 67.6 91.0 Q60.6 89.6 55.3 94.3 Q50.0 99.0 44.7 94.3 Q39.4 89.6 32.4 91.0 Q25.5 92.4 23.3 85.7 Q21.0 79.0 14.3 76.7 Q7.6 74.5 9.0 67.6 Q10.4 60.6 5.7 55.3 Q1.0 50.0 5.7 44.7 Q10.4 39.4 9.0 32.4 Q7.6 25.5 14.3 23.3 Q21.0 21.0 23.3 14.3 Q25.5 7.6 32.4 9.0 Q39.4 10.4 44.7 5.7Z';
+
 function renderPersona(ps, kicker) {
   return '<div class="card persona">' +
+    '<svg class="p-emblem" viewBox="0 0 100 100" aria-hidden="true"><path d="' + M3E_COOKIE_PATH + '"/></svg>' +
     '<div class="p-kicker">' + kicker + '</div>' +
     '<div class="p-name">' + esc(ps.top.name) + '</div>' +
     '<p class="p-say">' + esc(ps.top.say) + '</p>' +
@@ -1205,8 +1208,9 @@ function viewHeart(r, host) {
   mount('#c-hist', C.histogram(hr.hist, { min: hr.histMin, bin: hr.histBin, color: 'var(--red)', w: CW, h: CH(180) }));
   mount('#c-hrday', C.line(hr.day.map(d => [d[0], d[1]]), { color: 'var(--green)', w: CW, h: CH(230), pad: NARROW ? 30 : 34 }));
   // 短短一段用一整年的格子会空成一片，30 天就按 30 天排
-  const calOpt = { cell: NARROW ? 9 : 11, gap: 2.4, color: 'var(--red)', sqrt: false, min: lo, max: hi };
-  mount('#c-hrcal', hr.day.length <= 120
+  const shortCal = hr.day.length <= 120;
+  const calOpt = { cell: shortCal ? (NARROW ? 14 : 16) : (NARROW ? 9 : 11), gap: shortCal ? 3.5 : 2.4, color: 'var(--red)', sqrt: false, min: lo, max: hi };
+  mount('#c-hrcal', shortCal
     ? C.calendar(hr.day, calOpt)
     : C.calendarYears(hr.day, calOpt));
 }
@@ -1215,16 +1219,17 @@ function viewHeart(r, host) {
 
 function viewSleep(r, host) {
   const ns = r.sleep.nights;
+  const realN = ns.filter(x => x.asleep >= 3);
+  const clockSrc = realN.length ? realN : ns;
   const n = ns.length || 1;
   const avgA = ns.reduce((a, x) => a + x.asleep, 0) / n;
   const avgDeep = ns.reduce((a, x) => a + x.deep, 0) / n;
   const avgRem = ns.reduce((a, x) => a + x.rem, 0) / n;
   const avgCore = ns.reduce((a, x) => a + x.core, 0) / n;
   const avgAwake = ns.reduce((a, x) => a + x.awake, 0) / n;
-  // 入睡时间跨午夜，用单位圆上的平均向量（clockMean）才算得对，见文件头
-  const bedStr = clockStr(clockMean(ns.map(x => clockNum(x.bed))));
-  const wakeStr = clockStr(clockMean(ns.map(x => clockNum(x.wake))));
-  void wakeStr;
+  // 入睡/起床时刻只用完整夜（asleep >= 3h），与人格卡和概览保持同一口径
+  const bedStr = clockStr(clockMean(clockSrc.map(x => clockNum(x.bed))));
+  const wakeStr = clockStr(clockMean(clockSrc.map(x => clockNum(x.wake))));
 
   let h = renderPersona(pSleep(r, r.days || 1), '这 ' + num(r.days || 1) + ' 天里，你的睡眠是') +
     '<div class="grid">' +
@@ -1245,7 +1250,6 @@ function viewSleep(r, host) {
     '<div class="two-col"><div id="c-donut" class="chart"></div><div id="c-donut-legend"></div></div>', '');
 
   // 极值：具体哪一夜，和上面的平均不是一回事
-  const realN = ns.filter(x => x.asleep >= 3);
   const nTop = (arr, fn) => (arr.length ? arr.reduce((a, b) => (fn(b) > fn(a) ? b : a)) : null);
   const nLow = (arr, fn) => (arr.length ? arr.reduce((a, b) => (fn(b) < fn(a) ? b : a)) : null);
   const bedShiftOf = x => (clockNum(x.bed) + 12) % 24;
@@ -1270,7 +1274,13 @@ function viewSleep(r, host) {
 
   host.innerHTML = h;
   mount('#c-bands', C.sleepBands(ns, { w: CW, h: CH(280), padL: NARROW ? 36 : 44 }));
-  mount('#c-len', C.bars(ns.slice(-lenN).map(x => x.asleep), { w: CW, h: CH(170), color: 'var(--blue)', labels: false }));
+  const recentSleep = ns.slice(-lenN);
+  mount('#c-len', C.bars(recentSleep.map(x => x.asleep), {
+    w: CW, h: CH(185), color: 'var(--blue)', labels: true, yAxis: true,
+    yFmt: v => (v % 1 ? v.toFixed(1) : String(v)) + ' h',
+    labelFmt: i => recentSleep[i].d.slice(5),
+    refLine: 7, refLabel: '7h',
+  }));
   mount('#c-donut', C.donut([
     { name: '深睡', value: avgDeep, color: 'var(--green)' },
     { name: '核心', value: avgCore, color: 'var(--blue)' },
@@ -1409,7 +1419,9 @@ function viewActivity(r, host) {
   ]), '');
 
   host.innerHTML = h;
-  mount('#c-cal', C.calendarYears(sd, { cell: 12, gap: 2.4 }));
+  const shortCal = sd.length <= 120;
+  const calOpt = { cell: shortCal ? (NARROW ? 14 : 16) : (NARROW ? 10 : 12), gap: shortCal ? 3.5 : 2.4 };
+  mount('#c-cal', shortCal ? C.calendar(sd, calOpt) : C.calendarYears(sd, calOpt));
   mount('#c-rings', C.hbarsHTML([
     { name: '活动环 Move', value: closedMove, valueText: closedMove + ' / ' + as.length },
     { name: '锻炼环 Exercise', value: closedEx, valueText: closedEx + ' / ' + as.length },

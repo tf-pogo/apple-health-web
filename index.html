@@ -33,7 +33,9 @@
 
 <header class="top">
   <a class="brand" href="./">
-    <span class="dot"></span>
+    <span class="dot" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M9.8 4.2 Q12.0 0.8 14.2 4.2 Q16.4 7.6 19.8 9.8 Q23.2 12.0 19.8 14.2 Q16.4 16.4 14.2 19.8 Q12.0 23.2 9.8 19.8 Q7.6 16.4 4.2 14.2 Q0.8 12.0 4.2 9.8 Q7.6 7.6 9.8 4.2Z"/></svg>
+    </span>
     <span>健康档案</span>
   </a>
   <nav>
@@ -55,10 +57,11 @@
     </p>
 
     <div id="drop" class="drop" tabindex="0" role="button" aria-label="选择或拖入压缩包">
-      <span class="drop-icon">
-        <svg viewBox="0 0 24 24" width="32" height="32" aria-hidden="true">
+      <span class="drop-icon" aria-hidden="true">
+        <svg class="shape-bg" viewBox="0 0 100 100"><path d="M44.7 5.7 Q50.0 1.0 55.3 5.7 Q60.6 10.4 67.6 9.0 Q74.5 7.6 76.7 14.3 Q79.0 21.0 85.7 23.3 Q92.4 25.5 91.0 32.4 Q89.6 39.4 94.3 44.7 Q99.0 50.0 94.3 55.3 Q89.6 60.6 91.0 67.6 Q92.4 74.5 85.7 76.7 Q79.0 79.0 76.7 85.7 Q74.5 92.4 67.6 91.0 Q60.6 89.6 55.3 94.3 Q50.0 99.0 44.7 94.3 Q39.4 89.6 32.4 91.0 Q25.5 92.4 23.3 85.7 Q21.0 79.0 14.3 76.7 Q7.6 74.5 9.0 67.6 Q10.4 60.6 5.7 55.3 Q1.0 50.0 5.7 44.7 Q10.4 39.4 9.0 32.4 Q7.6 25.5 14.3 23.3 Q21.0 21.0 23.3 14.3 Q25.5 7.6 32.4 9.0 Q39.4 10.4 44.7 5.7Z"/></svg>
+        <svg class="drop-glyph" viewBox="0 0 24 24" width="30" height="30">
           <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
-                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </span>
       <strong>选一个 导出.zip</strong>

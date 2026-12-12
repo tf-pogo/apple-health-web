@@ -74,7 +74,7 @@ function niceStep(v) {
 
 /** 竖直柱状图。yAxis:true 时左侧留出纵轴与 4 条网格线，yFmt 决定刻度文案 */
 export function bars(values, opts) {
-  const o = Object.assign({ w: 900, h: 180, color: 'var(--amber)', pad: 28, labels: true, yAxis: false, yFmt: null }, opts || {});
+  const o = Object.assign({ w: 900, h: 180, color: 'var(--amber)', pad: 28, labels: true, yAxis: false, yFmt: null, refLine: null, refLabel: '' }, opts || {});
   const s = svg(o.w, o.h);
   const n = values.length || 1;
   const padL = o.yAxis ? o.pad + 30 : o.pad;
@@ -102,9 +102,17 @@ export function bars(values, opts) {
     }, s);
   });
   el('line', { x1: padL, y1: o.h - o.pad, x2: o.w - padR, y2: o.h - o.pad, stroke: 'var(--axis)' }, s);
-  if (o.labels) {
+  if (o.refLine != null && o.refLine > 0 && o.refLine <= top) {
+    const ry = Y(o.refLine);
+    el('line', { x1: padL, y1: ry, x2: o.w - padR, y2: ry, stroke: 'var(--green)', 'stroke-dasharray': '4 4', 'stroke-width': 1.5, opacity: 0.85 }, s);
+    if (o.refLabel) {
+      el('text', { x: o.w - padR - 4, y: ry - 5, 'text-anchor': 'end', fill: 'var(--green)', 'font-size': 10, 'font-weight': 600 }, s, o.refLabel);
+    }
+  }
+  if (o.labels && values.length) {
     const lf = o.labelFmt || (i => String(i));
-    [0, Math.floor(n / 4), Math.floor(n / 2), Math.floor(n * 3 / 4), n - 1].forEach(i => {
+    const idxs = [...new Set([0, Math.floor(n / 4), Math.floor(n / 2), Math.floor(n * 3 / 4), n - 1])].filter(i => i >= 0 && i < values.length);
+    idxs.forEach(i => {
       el('text', { x: padL + i * bw + bw / 2, y: o.h - 8, 'text-anchor': 'middle', fill: 'var(--axis-text)', 'font-size': 11 }, s, lf(i));
     });
   }
