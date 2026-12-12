@@ -4,8 +4,6 @@
 
 零依赖、零后端、零构建。整包在本地解析，文件不会离开你的电脑，断网也能跑。
 
-> 同类项目 [PodHours](https://podhours.app) 只做耳机使用时长。这个项目想要的是全部：心脏、耳朵、睡眠、活动、设备编年史。
-
 ![落地页](docs/screenshot.png)
 
 在线版：<https://pogo.gay/apple-health-web/>　仓库：<https://github.com/tf-pogo/apple-health-web>
