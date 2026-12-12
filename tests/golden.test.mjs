@@ -25,7 +25,14 @@ const XML = [
   rec('HeartRate', 80, '2026-11-18 09:00:00 +0800', 'count/min'),
   rec('HeartRate', 100, '2026-11-19 08:00:00 +0800', 'count/min'),
   rec('RestingHeartRate', 55, '2026-11-18 07:00:00 +0800', 'count/min'),
-  rec('HeartRateVariabilitySDNN', 42, '2026-11-18 07:00:00 +0800', 'ms'),
+  rec('RestingHeartRate', 65, '2026-11-18 09:00:00 +0800', 'count/min'),
+  rec('RestingHeartRate', 72, '2026-11-19 07:00:00 +0800', 'count/min'),
+  rec('HeartRateVariabilitySDNN', 40, '2026-11-18 07:00:00 +0800', 'ms'),
+  rec('HeartRateVariabilitySDNN', 80, '2026-11-18 09:00:00 +0800', 'ms'),
+  rec('HeartRateVariabilitySDNN', 30, '2026-11-19 07:00:00 +0800', 'ms'),
+  rec('PhysicalEffort', 2.0, '2026-11-18 08:00:00 +0800', 'kcal/(hr·kg)'),
+  rec('PhysicalEffort', 4.0, '2026-11-18 09:00:00 +0800', 'kcal/(hr·kg)'),
+  rec('PhysicalEffort', 6.0, '2026-11-19 08:00:00 +0800', 'kcal/(hr·kg)'),
   rec('OxygenSaturation', 0.98, '2026-11-18 02:00:00 +0800', '%'),
   rec('OxygenSaturation', 0.91, '2026-11-19 02:00:00 +0800', '%'),
   rec('StepCount', 3000, '2026-11-18 12:00:00 +0800', 'count'),
@@ -70,8 +77,30 @@ test('pick(全量) 与 finalize 完全一致', () => {
   assert.equal(all.hr.avg, r.hr.avg);
   assert.equal(all.hp.n, r.hp.n);
   assert.equal(all.hp.avg, r.hp.avg);
+  assert.equal(all.steps.n, r.steps.n);
   assert.equal(all.steps.total, r.steps.total);
   assert.equal(all.dist.total, r.dist.total);
+  assert.equal(all.rhr.n, r.rhr.n);
+  assert.equal(all.rhr.avg, r.rhr.avg);
+  assert.deepEqual(all.rhr.day, r.rhr.day);
+  assert.equal(all.hrv.n, r.hrv.n);
+  assert.equal(all.hrv.avg, r.hrv.avg);
+  assert.deepEqual(all.effort.day, r.effort.day);
+});
+
+test('pick 兼容没有 rhrN/hrvN 的旧版 report.json', () => {
+  const r = build();
+  const legacy = structuredClone(r);
+  for (const d in legacy.byDay) {
+    delete legacy.byDay[d].rhrN;
+    delete legacy.byDay[d].rhrS;
+    delete legacy.byDay[d].hrvN;
+    delete legacy.byDay[d].hrvS;
+  }
+  const sliced = pick(legacy, legacy.firstDate, legacy.lastDate);
+  assert.equal(sliced.rhr.n, 2);
+  assert.equal(sliced.hrv.n, 2);
+  assert.ok(sliced.rhr.avg > 0 && sliced.hrv.avg > 0);
 });
 
 test('切范围只缩小假设成立的子集', () => {

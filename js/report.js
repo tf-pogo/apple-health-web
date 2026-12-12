@@ -236,8 +236,8 @@ let CUR = 'overview';
 let RANGE = null;      // { from, to }
 
 /** 把当前范围重新切一次并重画：只动当前 tab，不重建整页 */
-function applyRange(from, to) {
-  RANGE = { from, to };
+function applyRange(from, to, preset) {
+  RANGE = { from, to, preset: preset !== undefined ? preset : (RANGE ? RANGE.preset : 'custom') };
   R = pick(SRC, from, to);
   paintHead();
   renderTab(CUR, UI);
@@ -258,8 +258,8 @@ function paintHead() {
     b.setAttribute('aria-pressed', String(b.dataset.p === RANGE.preset)));
   const f = bar.querySelector('#rfrom, input[name=from]');
   const t = bar.querySelector('#rto, input[name=to]');
-  if (f) f.value = R.range.from;
-  if (t) t.value = R.range.to;
+  if (f) { f.min = SRC.firstDate; f.max = SRC.lastDate; f.value = R.range.from; }
+  if (t) { t.min = SRC.firstDate; t.max = SRC.lastDate; t.value = R.range.to; }
   const hint = bar.querySelector('.range-hint');
   if (hint) hint.textContent = num(days) + ' 天';
 }
@@ -321,16 +321,14 @@ export function renderReport(r, ui) {
     bar.querySelectorAll('button[data-p]').forEach(b => {
       b.addEventListener('click', () => {
         const s = spanOf(SRC, b.dataset.p);
-        RANGE.preset = b.dataset.p;
-        applyRange(s.from, s.to);
+        applyRange(s.from, s.to, b.dataset.p);
       });
     });
     const manual = () => {
       let a = from.value || SRC.firstDate;
       let b2 = to.value || SRC.lastDate;
       if (a > b2) { const t = a; a = b2; b2 = t; }
-      RANGE.preset = 'custom';
-      applyRange(a, b2);
+      applyRange(a, b2, 'custom');
     };
     from.addEventListener('change', manual);
     to.addEventListener('change', manual);
@@ -367,7 +365,7 @@ export function renderTab(k, ui) {
   if (why) {
     v.innerHTML = emptyCard(k, why);
     const b = v.querySelector('#ec-all');
-    if (b) b.addEventListener('click', () => applyRange(SRC.firstDate, SRC.lastDate));
+    if (b) b.addEventListener('click', () => applyRange(SRC.firstDate, SRC.lastDate, 'all'));
     return;
   }
   if (k === 'overview') viewOverview(R, v);
@@ -650,10 +648,10 @@ function pActivity(r, days) {
 function pAudio(r, days) {
   const hp = r.hp;
   const perDay = hp.hours / Math.max(1, hp.day.length || 1);
-  const hh = hp.hourAvg || [];
-  const tot = hh.reduce((a, b) => a + b, 0) || 1;
-  const night = hh.slice(0, 6).reduce((a, b) => a + b, 0) / tot;
-  const eve = hh.slice(20, 24).reduce((a, b) => a + b, 0) / tot;
+  const hn = hp.hourN || [];
+  const tot = hn.reduce((a, b) => a + b, 0) || 1;
+  const night = hn.slice(0, 6).reduce((a, b) => a + b, 0) / tot;
+  const eve = hn.slice(20, 24).reduce((a, b) => a + b, 0) / tot;
   const over85rate = hp.n ? hp.over85 / hp.n : 0;
 
   const cands = [];
@@ -661,8 +659,8 @@ function pAudio(r, days) {
 
   add('耳机常驻的人', '有记录的 ' + hp.day.length + ' 天里日均 ' + hm(perDay) + '。', perDay >= 2);
   add('耳膜刺客', hp.over90 + ' 次超过 90 dB，峰值 ' + hp.max + ' dB。', hp.over90 >= 3);
-  add('夜里也在听', '凌晨 0–6 点占了 ' + Math.round(night * 100) + '% 的聆听时长。', night >= 0.2 && hp.hours > 5);
-  add('睡前听的人', '晚上 20–24 点占了 ' + Math.round(eve * 100) + '%。', eve >= 0.3 && hp.hours > 5);
+  add('夜里也在听', '凌晨 0–6 点占了 ' + Math.round(night * 100) + '% 的聆听采样。', night >= 0.2 && hp.hours > 5);
+  add('睡前听的人', '晚上 20–24 点占了 ' + Math.round(eve * 100) + '% 的聆听采样。', eve >= 0.3 && hp.hours > 5);
   add('听得很克制', '平均 ' + hp.avg + ' dB，超过 85 dB 的只有 ' + hp.over85 + ' 次。', hp.avg > 0 && hp.avg < 55);
   add('音量偏高', '平均 ' + hp.avg + ' dB，' + Math.round(over85rate * 100) + '% 的采样超过 85 dB。',
     hp.avg >= 65 || over85rate >= 0.02);
@@ -1004,10 +1002,13 @@ function viewOverview(r, host) {
 
   host.innerHTML = h;
 
-  if (bedH != null) {
+  const hasDayHr = (r.hr.hourAvg || []).some(v => v > 0);
+  if (hasDayHr) {
     mount('#c-dayline', C.dayStrip({
       hr: r.hr.hourAvg, energy: r.energy.hour, bed: bedH, wake: wakeH,
     }, { w: CW, h: CH(250) }));
+  } else {
+    mount('#c-dayline', '<p class="note">这段范围没有按小时心率采样，暂时画不出 24 小时曲线。</p>');
   }
   if (mBed.length >= 3) {
     // 图上的值是「从中午 12 点往后数的小时」，刻度要换算回真实时刻
@@ -1657,7 +1658,7 @@ function viewDevices(r, host) {
   const unknown = r.unknownTypes || [];
   if (unknown.length) {
     h += card('未识别的数据类型', unknown.length + ' 种',
-      table([['类型', '条数'], ...unknown.map(([t, n]) => [esc(t), num(n)])]),
+      table([['类型'], ['条数', 'num']], unknown.map(([t, n]) => ['<span style="overflow-wrap:anywhere">' + esc(t) + '</span>', num(n)]), { tight: true }),
       '这些记录出现在导出包里，但本次统计没有覆盖；数量大的话值得补一条解析分支。');
   }
   h += card('数据来源', '', '<div id="c-src" class="chart"></div>',
@@ -1672,7 +1673,7 @@ function viewDevices(r, host) {
       ['心血管用药', esc(r.me.meds || '—')],
       ['导出时间', esc(r.exportDate)],
       ['语言环境', esc(r.locale)],
-    ]),
+    ], { tight: true }),
     '这些是「健康」App 里填过的基础信息，没填就是 NotSet。');
 
   host.innerHTML = h;

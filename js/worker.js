@@ -25,19 +25,30 @@ self.onmessage = async (ev) => {
       return;
     }
 
-    postMessage({ type: 'meta', entries: zip.entries.length, xml: entry.name, bytes: entry.size });
+    const totalBytes = entry.usize || 0;
+    postMessage({ type: 'meta', entries: zip.entries.length, xml: entry.name, bytes: totalBytes });
 
     const agg = createAggregator();
-    let n = 0, chars = 0, last = Date.now();
+    let n = 0, readBytes = 0, last = Date.now();
+    const rawStream = await zip.stream(entry);
+    const countedStream = rawStream.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        readBytes += chunk.byteLength;
+        controller.enqueue(chunk);
+      },
+    }));
 
-    for await (const line of lines(await zip.stream(entry))) {
+    for await (const line of lines(countedStream)) {
       n++;
-      chars += line.length;
       feedLine(agg, line);
       if ((n & (STEP - 1)) === 0) {
         const now = Date.now();
         if (now - last > 90) {
-          postMessage({ type: 'progress', lines: n, ratio: Math.min(0.99, chars / (entry.size || 1)) });
+          postMessage({
+            type: 'progress',
+            lines: n,
+            ratio: totalBytes ? Math.min(0.99, readBytes / totalBytes) : 0,
+          });
           last = now;
         }
         if ((n & 0x3FFFF) === 0) await new Promise(r => setTimeout(r, 0));

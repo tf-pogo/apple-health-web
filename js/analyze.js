@@ -709,9 +709,13 @@ export function finalize(a) {
       respN: o.respN,
       respS: +o.respS.toFixed(1),
       rhr: o.rhrN ? +(o.rhrSum / o.rhrN).toFixed(1) : 0,
+      rhrN: o.rhrN,
+      rhrS: +o.rhrSum.toFixed(1),
       hrv: o.hrvN ? +(o.hrvSum / o.hrvN).toFixed(1) : 0,
+      hrvN: o.hrvN,
+      hrvS: +o.hrvSum.toFixed(1),
       // 下面这批是「全部数据」补进来的：能量构成、步态、站立小时
-      effS: +o.effort.toFixed(1), effN: o.effortN, effMax: +o.effortMax.toFixed(2),
+      effS: +o.effort.toFixed(2), effN: o.effortN, effMax: +o.effortMax.toFixed(2),
       effH: o.effH.map(v => +v.toFixed(1)),
       basal: Math.round(o.basal), cyc: +o.cyc.toFixed(2), flights: o.flights,
       wsN: o.wsN, wsS: +(o.wsSum).toFixed(2),
@@ -738,9 +742,13 @@ export function finalize(a) {
       .sort((x, y) => (x[0] < y[0] ? -1 : 1));
   };
 
-  const effortDay = [...a.effort.day.entries()]
-    .map(([d, v]) => [d, +v.toFixed(1)])
-    .sort((x, y) => (x[0] < y[0] ? -1 : 1));
+  const rhrDay = Object.keys(byDay).sort()
+    .filter(d => byDay[d].rhrN > 0)
+    .map(d => [d, byDay[d].rhr]);
+
+  const effortDay = Object.keys(byDay).sort()
+    .filter(d => byDay[d].effN > 0)
+    .map(d => [d, +(byDay[d].effS / byDay[d].effN).toFixed(2)]);
 
   const sources = Object.entries(a.sources).sort((x, y) => y[1] - x[1]);
   const devices = Object.entries(a.devices).sort((x, y) => y[1] - x[1]);
@@ -785,8 +793,8 @@ export function finalize(a) {
     rhr: {
       n: a.rhr.n,
       avg: +(a.rhr.sum / a.rhr.n || 0).toFixed(1),
-      last: a.rhr.day.size ? [...a.rhr.day.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1))[0] : null,
-      day: [...a.rhr.day.entries()].sort((x, y) => (x[0] < y[0] ? -1 : 1)),
+      last: rhrDay.length ? rhrDay[rhrDay.length - 1] : null,
+      day: rhrDay,
     },
     hrv: { n: a.hrv.n, avg: +(a.hrv.sum / a.hrv.n || 0).toFixed(1) },
     spo2: {
@@ -812,7 +820,7 @@ export function finalize(a) {
       over80: a.hp.over80, over85: a.hp.over85, over90: a.hp.over90,
     },
     env: { n: a.env.n, avg: +(a.env.sum / a.env.n || 0).toFixed(1), max: +a.env.max.toFixed(1) },
-    steps: { n: a.steps.n, total: Math.round(a.steps.total), day: stepDay },
+    steps: { n: stepDay.length, total: Math.round(a.steps.total), day: stepDay },
     dist: { total: +a.dist.total.toFixed(1) },
     energy: { total: Math.round(a.energy.total), day: energyDay, hour: energyHour },
     sleep: { segs: a.sleep.segs, nights },

@@ -52,7 +52,7 @@ ES module 和 Worker 都不吃 `file://`，必须起个 http 服务。
 | `npm run dev` | 静态服务 + 文件一变就热重载（8777）。开发用这个 |
 | `npm run serve` | 纯静态服务，没有热重载 |
 | `npm run parse -- <导出.zip> [out.json]` | 命令行解析，不开浏览器就能核对数字 |
-| `npm test` | 8 条纯函数回归，不读真实数据 |
+| `npm test` | 9 条纯函数回归，不读真实数据 |
 | `node tools/shot.mjs 名字=url` | 截全页图，并报横向溢出与运行时异常（自动找本机 Chrome） |
 
 `parse` 会打印扫描行数、记录条数、有数据的天数，并把完整聚合结果写成 JSON。
@@ -109,7 +109,7 @@ LICENSE               MIT
 
 ### 第一次接手，按这个顺序走
 
-1. `npm test` —— 8 条纯函数回归，必须全绿。不读真实数据，0.1 秒跑完。
+1. `npm test` —— 9 条纯函数回归，必须全绿。不读真实数据，0.1 秒跑完。
 2. `npm run parse -- <导出.zip> out/report.json` —— **仓库里没有数据**（`out/` 在 `.gitignore` 里），预览页要靠这一步生成。
 3. `node tools/dev.mjs` → 开 <http://127.0.0.1:8777/preview.html>，不选文件、不解压，直接看到八个视图。
 4. 改一行，页面自动重载（tab 和滚动位置都保留）。改完 `node tools/shot.mjs` 截图验收。
@@ -155,7 +155,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `tools/dev.mjs` | 静态 + `fs.watch` + SSE `/__reload` | 热重载范围 |
 | `tools/parse-local.mjs` | Node 版解析器，输出 `out/report.json` | 命令行核对数字 |
 | `tools/shot.mjs` | 开发用截图探针：起 headless Chrome，按 `名字=url` 截全页图并报溢出/异常 | 截图验收 |
-| `tests/golden.test.mjs` | 8 条纯函数回归：不读真实数据，用合成 XML 跑 `analyze` 与 `pick` | 守住数据层不漂移 |
+| `tests/golden.test.mjs` | 9 条纯函数回归：不读真实数据，用合成 XML 跑 `analyze` 与 `pick` | 守住数据层不漂移 |
 | `package.json` | 只有四个脚本：`serve` / `dev` / `parse` / `test`，没有依赖 | 加脚本 |
 
 ## 解析层
@@ -233,7 +233,7 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `body` | `{weight:[[d,v]], height:[[d,v]]}` |
 | `hp` | `{n, avg, max, hourN[24], hourAvg[24], devices:[{name,n,avg,max,hours}], hours, day:[[d,小时]], over80, over85, over90}` |
 | `env` | `{n, avg, max}` 环境音量 |
-| `steps` | `{n, total, day:[[d,步]]}` |
+| `steps` | `{n, total, day:[[d,步]]}`（`n` 为有步数记录的天数） |
 | `dist` | `{total}` 步行跑步公里 |
 | `energy` | `{total, day, hour[24]}` 活动能量 |
 | `sleep` | `{segs, nights}`，`nights` 见下 |
@@ -268,8 +268,8 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `light` `stand` `exer` | 日光、站立、锻炼，分钟 |
 | `spo2N` `spo2S` `spo2Min` `spo2Max` `spo2Low` | 血氧（`spo2Max` 是当日真实最大值） |
 | `respN` `respS` | 呼吸频率 |
-| `rhr` | 当日静息心率平均（0 表示那天没有） |
-| `hrv` | 当日 HRV 平均。**没有 hrvSum/hrvN**，`finalize` 里已经折算掉了 |
+| `rhr` `rhrN` `rhrS` | 当日静息心率平均、条数、和（0 表示那天没有；`pick` 兼容旧版无 `rhrN`/`rhrS` 的缓存） |
+| `hrv` `hrvN` `hrvS` | 当日 HRV 平均、条数、和（`pick` 兼容旧版无 `hrvN`/`hrvS` 的缓存） |
 | `effS` `effN` `effMax` | 身体负荷的和 / 条数 / 峰值 |
 | `effH[48]` | 同 `hrH`，值是保留 1 位小数的和 |
 | `basal` `cyc` `flights` | 静息千卡、骑行公里、层楼 |
@@ -796,6 +796,19 @@ node tools/dev.mjs            # http://127.0.0.1:8777/preview.html
 | ✅ | 首屏与分享 | 主题在首次绘制前落盘；CSP；noscript；favicon 与 og 卡片；错误页补三条常见原因 |
 | ✅ | 细节修正 | `?noes` 改用 `URLSearchParams.has`；`package.json` 提供四个 script |
 
+### 阶段 5.2 · P0 Bug 与口径修复 ✅
+
+用户敲定的 P0 六项已全部完成并同步 GitHub：
+
+| | 事项 | 说明 |
+| --- | --- | --- |
+| ✅ | P0-1 设备页未识别类型表格崩溃 | `viewDevices` 修正 `table()` 表头与行参数，两张两列表均加 `{ tight: true }` |
+| ✅ | P0-2 解析进度条与解压字节数 | `worker.js` 改用 `entry.usize` + `TransformStream` 流式精确字节计数，修复 `NaN KB` 与瞬间卡 99% |
+| ✅ | P0-3 切范围后预设按钮高亮熄灭 | `applyRange(from, to, preset)` 保留/显式传入 `preset`，空态「看全部」同步置 `'all'` |
+| ✅ | P0-4 耳朵页人格卡夜间/睡前占比 | `pAudio` 改按每小时采样数 `hp.hourN` 计算并修正文案为「聆听采样」 |
+| ✅ | P0-5 `finalize` 与 `pick` 三处口径统一 | `effort.day` 统一日均、`byDay` 补 `rhrN`/`rhrS`/`hrvN`/`hrvS`（向下兼容旧 `report.json`）、`steps.n` 统一天数；黄金测试扩至 9 条 |
+| ✅ | P0-6 概览「你的一天」无睡眠时空白 | `viewOverview` 改为只要有小时心率数据即渲染 `dayStrip`，无睡眠记录仅不叠紫色睡眠带 |
+
 ### 阶段 5 · 工程（等确认）
 
 | | 事项 | 说明 |
@@ -803,7 +816,7 @@ node tools/dev.mjs            # http://127.0.0.1:8777/preview.html
 | ✅ | 交接文档 | 数据流 / 代码地图 / 字段字典 / 渲染与图表 API / 样式 token / 验收命令 / 红线，见上文 |
 | ⬜ | 英文界面 | 目前全中文 |
 | ⬜ | 纯函数单测 | `analyze.js` 的聚合逻辑可以在 node 里直接测 |
-| ⬜ | 解析进度按字节 | 现在按行数估算，进度条末端会跳一下 |
+| ✅ | 解析进度按字节 | 已在 P0-2 改为 `TransformStream` 按实际解压字节 / `entry.usize` 计算 |
 
 ### 约定
 

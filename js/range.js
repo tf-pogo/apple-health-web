@@ -104,8 +104,10 @@ export function pick(r, from, to) {
       spo2Low += o.spo2Low;
     }
     if (o.respN) { respN += o.respN; respSum += o.respS; }
-    if (o.rhr) { rhrN++; rhrSum += o.rhr; rhrLast = [d, o.rhr]; rhrDay.push([d, o.rhr]); }
-    if (o.hrv) { hrvN++; hrvSum += o.hrv; }
+    if (o.rhrN) { rhrN += o.rhrN; rhrSum += o.rhrS; rhrLast = [d, o.rhr]; rhrDay.push([d, o.rhr]); }
+    else if (o.rhr) { rhrN++; rhrSum += o.rhr; rhrLast = [d, o.rhr]; rhrDay.push([d, o.rhr]); }
+    if (o.hrvN) { hrvN += o.hrvN; hrvSum += o.hrvS; }
+    else if (o.hrv) { hrvN++; hrvSum += o.hrv; }
 
     if (o.effN) {
       effS += o.effS; effN += o.effN;
