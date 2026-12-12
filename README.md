@@ -41,23 +41,35 @@
 2. 等它生成（几分钟到十几分钟，看数据量），AirDrop / 微信 / iCloud 传到电脑。
 3. 打开站点，把 `导出.zip` 拖进方框。
 
-二百多万行、三百多 MB 的包，扫描大约 2 秒。
+一份 19 MB 的压缩包，解压后 230 多万行 XML、70 万条记录，流式扫描大约 2 秒。
 
 ## 本地开发
 
-ES module 和 Worker 都不吃 `file://`，必须起个 http 服务：
+ES module 和 Worker 都不吃 `file://`，必须起个 http 服务。
+
+| 命令 | 做什么 |
+| --- | --- |
+| `npm run dev` | 静态服务 + 文件一变就热重载（8777）。开发用这个 |
+| `npm run serve` | 纯静态服务，没有热重载 |
+| `npm run parse -- <导出.zip> [out.json]` | 命令行解析，不开浏览器就能核对数字 |
+| `npm test` | 8 条纯函数回归，不读真实数据 |
+| `node tools/shot.mjs 名字=url` | 截全页图，并报横向溢出与运行时异常（自动找本机 Chrome） |
+
+`parse` 会打印扫描行数、记录条数、有数据的天数，并把完整聚合结果写成 JSON。
+
+### 换一份新的导出包
 
 ```bash
-node tools/serve.mjs          # http://127.0.0.1:8777
+# 1. 备份旧产物：out/ 不进仓库，覆盖就没了
+Copy-Item out/report.json out/report-旧日期.json
+
+# 2. 重新解析（200 万行约 2 秒）
+npm run parse -- "C:/path/to/导出.zip" out/report.json
+
+# 3. 预览页自动重载，核对三个数：XML 行数、记录条数、心跳天数
 ```
 
-想在命令行核对数字，不开浏览器：
-
-```bash
-node tools/parse-local.mjs ~/Downloads/导出.zip out/report.json
-```
-
-它会打印扫描行数、记录条数、有数据的天数，并把完整聚合结果写成 JSON。
+行数、条数、天数一起涨是正常的增量；**只有行数涨、天数没变**，多半是同一个包又导出了一遍。某个指标跳变太厉害（比如日均步数突然翻倍），先去 `byDay` 里看那几天是不是重复写入。
 
 ## 目录
 
@@ -94,6 +106,16 @@ LICENSE               MIT
 1. **数字只用一份口径**。所有统计都从 `result.byDay` 逐日求和（`js/range.js` 的 `pick()`），不另建第二套聚合。改时间范围只是换 `byDay` 的子集，从不重扫 XML。
 2. **换主题不重绘图表**。SVG 里的颜色一律 `var(--…)`，且必须落到 `style` 而不是属性上（见「图表 API」）。加新颜色请先在 `css/style.css` 的两套变量里都定义。
 3. **手机是第一现场**。iPhone 上的 Safari 是主要使用场景，窄屏（≤720px）是单独排过的；改完桌面一定要用 CDP 的 390×844 再看一眼（见「改完之后怎么验」）。
+
+### 第一次接手，按这个顺序走
+
+1. `npm test` —— 8 条纯函数回归，必须全绿。不读真实数据，0.1 秒跑完。
+2. `npm run parse -- <导出.zip> out/report.json` —— **仓库里没有数据**（`out/` 在 `.gitignore` 里），预览页要靠这一步生成。
+3. `node tools/dev.mjs` → 开 <http://127.0.0.1:8777/preview.html>，不选文件、不解压，直接看到八个视图。
+4. 改一行，页面自动重载（tab 和滚动位置都保留）。改完 `node tools/shot.mjs` 截图验收。
+5. `git commit && git push`，然后回到这份文档，把新的口径写进去。
+
+**别跳过第 2 步直接改代码**：没有 `out/report.json` 时预览页会显示一段报错，那不是坏了，是没数据。
 
 ## 数据流
 
@@ -132,6 +154,9 @@ Worker 有三条消息：`meta`（条目数 / xml 名 / 解压后字节数）、
 | `tools/serve.mjs` | 纯静态服务器（8777） | — |
 | `tools/dev.mjs` | 静态 + `fs.watch` + SSE `/__reload` | 热重载范围 |
 | `tools/parse-local.mjs` | Node 版解析器，输出 `out/report.json` | 命令行核对数字 |
+| `tools/shot.mjs` | 开发用截图探针：起 headless Chrome，按 `名字=url` 截全页图并报溢出/异常 | 截图验收 |
+| `tests/golden.test.mjs` | 8 条纯函数回归：不读真实数据，用合成 XML 跑 `analyze` 与 `pick` | 守住数据层不漂移 |
+| `package.json` | 只有四个脚本：`serve` / `dev` / `parse` / `test`，没有依赖 | 加脚本 |
 
 ## 解析层
 
@@ -416,20 +441,41 @@ node tools/dev.mjs 8777            # http://127.0.0.1:8777/preview.html
 npm test
 
 # 1) 数据层：重扫一遍真实包，看有没有算法崩
-node tools/parse-local.mjs /path/to/导出.zip out/report.json
-#    期望：扫描 2,229,168 行、680,992 条、约 2.0 秒、472 天（byDay 739 天含新增类型）
+npm run parse -- /path/to/导出.zip out/report.json
+#    期望（2026-12-02 那份包）：扫描 2,326,971 行、707,269 条、约 2.2 秒
+#          byDay 750 天、心率 399 天、睡眠 341 夜、运动 63 次
 
 # 2) 渲染层：桌面 + 手机、浅色 + 深色，逐页截图
-node _shot.mjs "a=http://127.0.0.1:8777/preview.html?noes=1&tab=overview"
-MOBILE=1 node _shot.mjs "b=http://127.0.0.1:8777/preview.html?noes=1&tab=heart&theme=dark"
+node tools/shot.mjs "a=http://127.0.0.1:8777/preview.html?noes=1&tab=overview"
+MOBILE=1 node tools/shot.mjs "b=http://127.0.0.1:8777/preview.html?noes=1&tab=heart&theme=dark"
 #    它会打印 scrollWidth/innerWidth（必须相等，否则有横向溢出）与运行时异常
+#    自动找本机 Chrome；不在标准路径就设 CHROME=/path/to/chrome
 ```
 
 `?noes=1` 一定要带：`preview.html` 的 EventSource 长连接会让 headless Chrome 永远等不到网络静默，截图会挂死。改完 JS 再加 `&v=随机数` 绕缓存。
 
 URL 参数速查：`?preset=7d|1m|1y|all`（**不是 1w**）、`?from=YYYY-MM-DD&to=YYYY-MM-DD`、`?tab=overview|audio|heart|sleep|activity|energy|mobility|devices`、`?theme=dark`。
 
-数字对不对，优先信这三条：`byDay` 求和 = 顶层值、`pick(全量)` 与 `finalize` 完全一致、近一周/近一月/近一年的手算结果。任何一条不一致，先查 `drec()` 有没有漏写这个字段。
+### 那 8 条测试在守什么
+
+`tests/golden.test.mjs` 不碰真实数据：几行合成 XML 喂进 `feedLine`，然后断言几条不变量。它能抓住的，恰好是最容易悄悄坏掉的地方：
+
+| 断言 | 守住的规矩 |
+| --- | --- |
+| `byDay` 求和 = 顶层值 | 心率 / 血氧 / 步数在两张表里必须一致 —— 加了新字段却忘了写 `drec()`，这里立刻红 |
+| `spo2.max` 是真实最大值 | 它曾经被写成「每日最低值里的最高」，肉眼看不出来，测试能抓 |
+| `pick(全量)` 与 `finalize` 完全一致 | 切范围不能改变全量结果 |
+| 切范围只缩小成立的子集 | 范围越大，和越大 |
+| 未识别的类型会被记下来 | 导出包里的新类型不会悄悄消失，而是进 `unknownTypes` |
+| 预设范围的锚点 | 是数据最后一天，不是系统今天 |
+| `parseDate` 保留原始时区 | 别用 `new Date(string)` 图省事 |
+| 凌晨的睡眠归到前一天 | `sleepNightKey()` 的语义 |
+
+**加字段的顺序**：先在测试里加一条断言，再改 `analyze.js`。反过来（先改、事后补测试）一定会漏 —— 漏的就是 `drec()` 那一份。
+
+### 数字对不对，优先信这三条
+
+`byDay` 求和 = 顶层值、`pick(全量)` 与 `finalize` 完全一致、近一周/近一月/近一年的手算结果。任何一条不一致，先查 `drec()` 有没有漏写这个字段。
 
 ## 红线
 
